@@ -48,5 +48,6 @@ test('React hears about changes, and only about changes', () => {
 test('the result says who won, including ties', () => {
   const end = (...scores: number[]) => { const m = begin(); m.game.players.forEach((p, i) => { p.score = scores[i]; }); m.game.over = true; m.step(0); expect(m.mode).toBe('end'); return m.said; };
   expect(end(9, 5, 5, 5)).toBe('You win!'); expect(end(9, 9, 5, 5)).toBe('A tie for first place');
+  expect(end(5, 9, 9, 3)).toBe('Ruby and Cobalt tie for first. You came third.'); expect(end(1, 9, 9, 9)).toBe('Ruby, Cobalt and Jade tie for first. You came fourth.');
   expect(end(5, 9, 5, 4)).toBe('Ruby wins. You came second.'); expect(end(4, 9, 8, 7)).toBe('Ruby wins. You came fourth.');
 });

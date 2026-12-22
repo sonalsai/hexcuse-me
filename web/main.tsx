@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ROOM_CODE } from '../shared/net.ts';
 import { App } from './App.tsx';
-import { Match } from './match.ts';
+import { Match, PAGES } from './match.ts';
 import { unlockSound } from './sound.ts';
 import './style.css';
 
@@ -16,13 +16,14 @@ addEventListener('keydown', e => {
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && !m.online) m.setPause(true); });
 
-const route = () => {                          // the link's ending names the room: /#abc234
-  const code = location.hash.slice(1).toLowerCase();
-  if (!ROOM_CODE.test(code)) { if (m.online) m.menu(); } else if (m.online?.code !== code) m.join(code);
+const route = () => {                          // the end of the address names a room (/#abc234) or a screen (/#how)
+  const here = location.hash.slice(1).toLowerCase();
+  if (!ROOM_CODE.test(here)) m.show(PAGES.find(p => p === here) ?? 'home'); else if (m.online?.code !== here) m.join(here);
+  scrollTo(0, 0);
 };
 addEventListener('hashchange', route); route();
 
-createRoot(document.getElementById('app')!).render(<StrictMode><App m={m} /></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode><App m={m} /></StrictMode>);
 
 let before = performance.now();
 const frame = (now: number) => { m.step(Math.min(0.1, (now - before) / 1000)); before = now; requestAnimationFrame(frame); };   // the cap stops a slow frame from jumping the clock

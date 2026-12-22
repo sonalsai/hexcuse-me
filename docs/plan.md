@@ -6,7 +6,7 @@
 
 **Architecture:** the browser draws the game and sends taps. The rules live in `shared/` and never touch the screen, so the same code runs in the browser (against bots) and in a match room on the server (against people). One Cloudflare Worker serves the page and, from part 2, the match rooms.
 
-**Tech stack:** TypeScript, React, Vite, Vitest, Cloudflare Workers. Durable Objects run the match rooms. Three.js joins in part 3.
+**Tech stack:** TypeScript, React, Vite, Vitest, Cloudflare Workers. Durable Objects run the match rooms. Three.js draws the 3D board.
 
 **Spec:** [game-plan.md](game-plan.md) holds the rules. The approved prototype sets how part 1 looks and plays.
 
@@ -18,8 +18,8 @@ Each part ends with something you can play.
 |---|---|---|
 | **1. Website** | The prototype as a real website, against bots | **Built** |
 | **2. Private match** | Send a link, play friends. Bots fill empty seats | **Built** |
-| 3. 3D board | The same board in Three.js | Next |
-| 4. Quick play | One button to join strangers | |
+| **3. 3D board and screens** | The same board in 3D, a dashboard, How to play and Settings | **Built** |
+| 4. Quick play | One button to join strangers | Next |
 | 5. Daily board | The same board for everyone each day, with a result to share. Needs a small database (D1) | |
 
 Before a public launch: a trademark check on the name, and a custom domain.
@@ -42,7 +42,7 @@ Before a public launch: a trademark check on the name, and a custom domain.
 |---|---|
 | `shared/rules.ts` | Rules, puzzles and bots. No screen code |
 | `web/match.ts` | Runs one player's match: clock, input, messages, sounds. No React |
-| `web/board.ts` | Draws the board every frame. Part 3 replaces this file |
+| `web/board.ts` | Draws the flat board every frame. Since part 3 it is the backup |
 | `web/Puzzle.tsx` | The five puzzles on screen |
 | `web/App.tsx` | Header, scores, menu, practice, puzzle panel, results |
 | `web/sound.ts`, `web/icons.tsx`, `web/style.css` | Beeps, icons, looks |
@@ -130,7 +130,7 @@ The first plan had separate `puzzle`, `verdict` and `over` messages. The puzzle 
 - **Someone drops out:** a bot plays their seat until they return. A phone that goes silent counts as gone after 8 seconds.
 - **Forgotten rooms:** a lobby closes after 10 minutes, and a match with nobody watching after 30 seconds, so they don't eat into the free plan.
 - **The room crashes, or a new version is deployed:** that match is lost. Fine for three minutes.
-- **Saved data:** none.
+- **Saved data:** none on the server.
 - **Known limit:** a tampered browser can solve puzzles by itself, because it has to be sent the puzzle to show it. Fine between friends. Think about it again for quick play with strangers (part 4).
 
 ### Tasks
@@ -140,3 +140,33 @@ The first plan had separate `puzzle`, `verdict` and `over` messages. The puzzle 
 - [x] The website plays through a room: link, lobby, and the existing screens.
 - [x] Three automated players with different lag finish a whole match on Cloudflare's own server code, one dropping out and returning.
 - [ ] Play it with real friends on real connections. Does the timing feel fair? This needs it online first.
+
+---
+
+## Part 3: 3D board and screens
+
+Three.js loads after the page appears. The flat board shows until it is ready, and stays if 3D can't run, crashes, or is switched off in Settings. The rules and the match rooms didn't change.
+
+**Files**
+
+| File | Job |
+|---|---|
+| `web/board3d.ts` | The 3D board: hexes, pawns, light, camera, and an invisible button over every hex |
+| `web/board.ts` | The flat board, and `look()`, which tells both boards what to show |
+| `web/Pages.tsx` | Dashboard, How to play, Settings |
+| `web/history.ts` | Your past matches, kept in your browser |
+
+### Decisions
+
+- **Picking a hex:** every hex has a real button lying over it, so touch, keyboard and screen readers work the same on both boards.
+- **Phones:** the camera sits higher and closer, so hexes are easier to tap. On a 360 by 640 phone they are about 48 pixels wide near you and 37 by 30 at the far edge. If frames come slowly, the board drops its sharpness, then its shadows, by itself.
+- **Addresses:** `/#how`, `/#settings` and `/#practice` are screens, and a 6-character code is a room. The browser's Back button works.
+- **Your results:** the last 200 matches, in your browser only. Clearing the browser or switching device loses them. Accounts are the fix if that starts to matter.
+
+### Tasks
+
+- [x] 3D board with the same information as the flat one: height, shields, weak links, cut-off land, seconds to steal.
+- [x] Dashboard with wins, best score, puzzle speeds and recent matches, and a short guide for first-time visitors.
+- [x] How to play and Settings. New looks for practice, lobby and results.
+- [x] Checked at 1200, 375 and 360 pixels wide, by click and keyboard, with a forced 3D crash, and online with two players.
+- [ ] Try it on real phones, and in Safari and Firefox.

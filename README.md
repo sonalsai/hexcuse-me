@@ -2,7 +2,7 @@
 
 Pick a hex, solve its puzzle, own it. Four players, three minutes, most land wins.
 
-Play against bots, or press **Play with friends** and send the link. The 3D board comes next: see [docs/plan.md](docs/plan.md). The rules and the reasons behind them are in [docs/game-plan.md](docs/game-plan.md).
+Play against bots, or press **Play with friends** and send the link. Quick play with strangers comes next: see [docs/plan.md](docs/plan.md). The rules and the reasons behind them are in [docs/game-plan.md](docs/game-plan.md).
 
 ## Run it
 
@@ -26,4 +26,4 @@ Then open http://localhost:5180. To try a match with friends on your own, open i
 
 - `shared/`: rules, puzzles and bots, with no screen code. Tuning lives in `RULES` and `BOTS` at the top of `rules.ts`.
 - `server/`: the match rooms. `room.ts` is one room, and `index.ts` connects it to Cloudflare.
-- `web/`: the website. `online.ts` talks to the room, `match.ts` runs a match, `board.ts` draws the board, and `App.tsx` and `Puzzle.tsx` are the screens.
+- `web/`: the website. `online.ts` talks to the room, `match.ts` runs a match, `board3d.ts` draws the board (`board.ts` is the flat backup), `history.ts` keeps your results in the browser, and `App.tsx`, `Pages.tsx` and `Puzzle.tsx` are the screens.

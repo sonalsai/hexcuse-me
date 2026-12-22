@@ -1,6 +1,9 @@
-import { defineConfig } from 'cf/config';
+import { defineConfig, exports } from 'cf/config';
 
-// Only the page for now. The match rooms (a Durable Object) join here in part 2.
+// One Worker serves the page and runs the match rooms.
 export default defineConfig({
-  worker: { name: 'hexcuse-me', compatibilityDate: '2026-12-01' },
+  worker: {
+    name: 'hexcuse-me', compatibilityDate: '2026-12-01', entrypoint: './server/index.ts',
+    exports: { MatchRoom: exports.durableObject({ storage: 'sqlite' }) },   // rooms save nothing, but the free plan asks for this kind
+  },
 });

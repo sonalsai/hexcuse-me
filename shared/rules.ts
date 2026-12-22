@@ -11,6 +11,7 @@ export const RULES = {
   late: 3, bonus: 1.5,                 // lose a race but finish within 3s: +1.5s on your next steal
   crack: 3,                            // a hex is a "bridge" if losing it strands this many others
   diamond: 3,
+  lag: 0.2,                            // online: how much of a player's lag is forgiven, and how long a room waits before naming a winner
 };
 export const LEVELS = ['easy', 'normal', 'hard'] as const;
 export type Level = typeof LEVELS[number];
@@ -117,6 +118,7 @@ export const PIPE: Kind<Pipe, number[]> = {
 };
 // A hex's `type` is its place in this list. Puzzle and answer always come from the same entry.
 export const PUZZLES: Kind<any, any>[] = [ODD, SUM, ORDER, ECHO, PIPE];
+const progress = (type: number, puzzle: any, a: Answer) => typeof a === 'number' ? 0 : type === 4 ? flow(puzzle, a).lit.length : Math.floor(a.length / [1, 3, 6, 4][type] * 5);
 
 /* ---------- the match ---------- */
 export interface Tile {
@@ -125,7 +127,7 @@ export interface Tile {
   since: number; shield: number;               // when it was taken, and when its shield ends
   live: boolean; bridge: boolean;              // joined to its owner's base; losing it would strand others
 }
-interface Entry { start: number; end: number; extra?: boolean; doneAt?: number }  // doneAt: when a bot will solve it
+export interface Entry { start: number; end: number; extra?: boolean; doneAt?: number; solved?: number; done?: number }  // doneAt: when a bot will solve it. For people, solved: when they did, done: progress in fifths
 export interface Contest {
   id: number; tile: Tile; type: number; puzzle: any; steal: boolean; owner: number | null; duel: boolean;
   start: number; limit: number; callEnd: number; who: Map<number, Entry>; answers?: number;
@@ -140,7 +142,7 @@ export type GameEvent = { t: number } & (
   | { type: 'take' | 'held'; by: number; from: number | null; tile: Tile; cut: number; race: boolean; duel: boolean }
   | { type: 'attack'; by: number; on: number; tile: Tile }
   | { type: 'duel' | 'slow'; by: number; tile: Tile }
-  | { type: 'bonus'; by: number }
+  | { type: 'bonus'; by: number; to?: number }                                // to: who was just ahead, if both had already solved it
   | { type: 'end' });
 type NewEvent = GameEvent extends infer E ? E extends GameEvent ? Omit<E, 't'> : never : never;
 
@@ -151,9 +153,10 @@ export class Game {
   tiles = new Map<string, Tile>(); contests = new Map<string, Contest>(); players: Player[];
   humans: Set<number>;                         // the seats people play; bots play the rest
   private rng: Rng; private ids = 0;
+  private hold: number;                        // seconds a room waits for a slower connection; 0 when playing alone
 
-  constructor({ seed = Date.now(), level = 'easy' as Level, humans = [0] } = {}) {
-    this.rng = rngFrom(seed); this.humans = new Set(humans);
+  constructor({ seed = Date.now(), level = 'easy' as Level, humans = [0], hold = 0 } = {}) {
+    this.rng = rngFrom(seed); this.humans = new Set(humans); this.hold = hold;
     const R = RULES.radius;
     for (let r = -R; r <= R; r++) for (let q = -R; q <= R; q++) if (Math.abs(q + r) <= R)
       this.tiles.set(q + ',' + r, { key: q + ',' + r, q, r, type: -1, near: [], owner: null, base: false, diamond: !q && !r, since: 0, shield: 0, live: true, bridge: false });
@@ -199,7 +202,7 @@ export class Game {
       const steal = x.owner !== null;
       let start = this.t;
       const puzzle = PUZZLES[x.type].gen(this.rng);
-      if (x.owner !== null && !this.players[x.owner].in?.duel) start += RULES.call;   // an owner already duelling can't be called away
+      if (x.owner !== null && !this.players[x.owner].in?.duel) start += RULES.call + this.hold;   // an owner already duelling can't be called away
       c = { id: ++this.ids, tile: x, type: x.type, puzzle, steal, owner: x.owner, duel: false, start, limit: steal ? this.lock(x) : RULES.claim, callEnd: start, who: new Map() };
       this.contests.set(key, c);
       if (x.owner !== null) this.emit({ type: 'attack', by: i, on: x.owner, tile: x });
@@ -211,6 +214,18 @@ export class Game {
     if (c.owner !== null && !c.duel && c.callEnd > this.t && !this.humans.has(c.owner) && c.answers === undefined)
       c.answers = this.rng() < BOTS.defend ? this.t + 0.6 + this.rng() * 0.7 : Infinity;
     return true;
+  }
+  go(i: number, key: string) {                 // drop the current puzzle, unless it's a duel, and try this hex
+    const { in: c } = this.players[i], x = this.tiles.get(key);
+    if (this.over || !x || c?.tile === x || c?.duel || !this.canPick(i, x)) return false;
+    this.leave(i);
+    return this.pick(i, key);
+  }
+  seat(i: number, human: boolean) {            // a person sits down, or a bot takes over
+    if (this.humans.has(i) === human) return;
+    this.leave(i);
+    const p = this.players[i]; p.late = null; p.frozen = 0; p.wake = this.t + 1;
+    if (human) this.humans.add(i); else this.humans.delete(i);
   }
   private enter(c: Contest, i: number, e: Entry) {
     if (!this.humans.has(i)) e.doneAt = e.start + this.botTime(this.players[i]);
@@ -249,20 +264,28 @@ export class Game {
       this.contests.delete(c.tile.key);
     }
   }
-  answer(i: number, a: Answer): Verdict | 'wait' {                            // from a human
-    const p = this.players[i], c = p.in, e = c?.who.get(i);
-    if (this.over || this.t < p.frozen) return 'wait';
-    if (p.late && this.t <= p.late.until) {
+  answer(i: number, a: Answer, lag = 0): Verdict | 'wait' {                   // from a person, whose lag is taken off their time
+    const p = this.players[i], c = p.in, e = c?.who.get(i), at = this.t - Math.min(lag, this.hold);
+    if (this.over || at < p.frozen - this.hold) return 'wait';
+    if (p.late && at <= p.late.until) {
       const v = PUZZLES[p.late.type].judge(p.late.puzzle, a);
-      if (v === 'ok') { p.bonus = true; p.late = null; this.emit({ type: 'bonus', by: i }); }
-      if (v === 'no') p.frozen = this.t + RULES.freeze;
+      if (v === 'ok') this.earn(p);
+      if (v === 'no') p.frozen = at + RULES.freeze;
       return v;
     }
-    if (!c || !e || this.t < e.start || this.t > e.end) return 'wait';
+    if (!c || !e || e.solved !== undefined || this.t < e.start || at > e.end) return 'wait';
     const v = PUZZLES[c.type].judge(c.puzzle, a);
-    if (v === 'no') p.frozen = this.t + RULES.freeze;
-    if (v === 'ok') this.win(c, i);
+    e.done = v === 'no' ? 0 : progress(c.type, c.puzzle, a);
+    if (v === 'no') p.frozen = at + RULES.freeze;
+    if (v === 'ok') { e.solved = Math.max(e.start, at); this.settle(c); }
     return v;
+  }
+  private earn(p: Player, to?: number) { p.bonus = true; p.late = null; this.emit({ type: 'bonus', by: p.i, to }); }
+  private settle(c: Contest) {                 // has anyone won? An answer still on its way may turn out to be earlier
+    const [first] = [...c.who].map(([i, e]) => ({ i, at: e.solved ?? e.doneAt ?? Infinity, end: e.end })).filter(d => d.at <= this.t && d.at <= d.end).sort((a, b) => a.at - b.at);
+    if (!first || (this.t < first.at + this.hold && [...c.who].some(([i, e]) => i !== first.i && this.humans.has(i) && e.solved === undefined))) return false;
+    this.win(c, first.i);
+    return true;
   }
   private win(c: Contest, i: number) {
     const x = c.tile, from = x.owner;
@@ -270,7 +293,8 @@ export class Game {
       const p = this.players[j]; p.in = null; p.frozen = j === i ? 0 : p.frozen; p.wake = this.t + 1 + this.rng() * 1.5;
       if (c.duel) p.duels[j === i ? 0 : 1]++;
       if (j === i) continue;
-      if (this.humans.has(j)) p.late = { id: c.id, type: c.type, puzzle: c.puzzle, until: this.t + RULES.late, by: i };
+      if (e.solved !== undefined) this.earn(p, i);
+      else if (this.humans.has(j)) p.late = { id: c.id, type: c.type, puzzle: c.puzzle, until: this.t + RULES.late, by: i };
       else if (e.doneAt! <= this.t + RULES.late) p.bonus = true;
     }
     this.contests.delete(x.key);
@@ -289,12 +313,11 @@ export class Game {
     this.t += dt;
     for (const c of [...this.contests.values()]) {
       if (c.owner !== null && c.answers !== undefined && c.answers <= this.t) { c.answers = Infinity; this.defend(c.owner, c); }
-      const first = [...c.who].filter(([, e]) => e.doneAt! <= this.t && e.doneAt! <= e.end).sort((a, b) => a[1].doneAt! - b[1].doneAt!)[0];  // people have no doneAt, so never match
-      if (first) { this.win(c, first[0]); continue; }
-      for (const [j, e] of [...c.who]) if (this.t > e.end && this.players[j].in === c) { this.emit({ type: 'slow', by: j, tile: c.tile }); this.leave(j); }
+      if (this.settle(c)) continue;
+      for (const [j, e] of [...c.who]) if (this.t > e.end + (this.humans.has(j) ? this.hold : 0) && this.players[j].in === c) { this.emit({ type: 'slow', by: j, tile: c.tile }); this.leave(j); }
     }
     for (const p of this.players) {
-      if (p.late && this.t > p.late.until) p.late = null;
+      if (p.late && this.t > p.late.until + this.hold) p.late = null;
       if (!this.humans.has(p.i) && !p.in && this.t >= p.wake) this.botMove(p);
     }
     if (this.t >= RULES.seconds) { this.t = RULES.seconds; this.over = true; this.contests.clear(); this.players.forEach(p => { p.in = p.late = null; }); this.emit({ type: 'end' }); }

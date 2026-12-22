@@ -6,7 +6,7 @@
 
 **Architecture:** the browser draws the game and sends taps. The rules live in `shared/` and never touch the screen, so the same code runs in the browser (against bots) and in a match room on the server (against people). One Cloudflare Worker serves the page and, from part 2, the match rooms.
 
-**Tech stack:** TypeScript, React, Vite, Vitest, Cloudflare Workers. Durable Objects join in part 2 and Three.js in part 3.
+**Tech stack:** TypeScript, React, Vite, Vitest, Cloudflare Workers. Durable Objects run the match rooms. Three.js joins in part 3.
 
 **Spec:** [game-plan.md](game-plan.md) holds the rules. The approved prototype sets how part 1 looks and plays.
 
@@ -17,9 +17,9 @@ Each part ends with something you can play.
 | Part | What you get | Status |
 |---|---|---|
 | **1. Website** | The prototype as a real website, against bots | **Built** |
-| 2. Private match | Send a link, play friends. Bots fill empty seats | Next |
-| 3. 3D board | The same board in Three.js | |
-| 4. Quick play | One button to join strangers, and reconnecting | |
+| **2. Private match** | Send a link, play friends. Bots fill empty seats | **Built** |
+| 3. 3D board | The same board in Three.js | Next |
+| 4. Quick play | One button to join strangers | |
 | 5. Daily board | The same board for everyone each day, with a result to share. Needs a small database (D1) | |
 
 Before a public launch: a trademark check on the name, and a custom domain.
@@ -85,11 +85,21 @@ What could go wrong that the prototype never had to face:
 
 ---
 
-## Part 2: private match by link (next)
+## Part 2: private match by link
 
-A match room is one Durable Object, named after the code in the link. It runs `Game` and is the only one who decides anything.
+A match room is one Durable Object, named after the code in the link (`/#abc234`). It runs `Game` and is the only one who decides anything.
 
-**Joining:** you press "Play with friends", get a link, and share it. Whoever made the room presses Start. Bots take the empty seats.
+**Joining:** press "Play with friends", copy the link and send it. Whoever has been in the room longest presses Start. Bots take the empty seats, and a friend who arrives late takes over a bot.
+
+**Files**
+
+| File | Job |
+|---|---|
+| `shared/net.ts` | The messages: their shapes, checking what browsers send, and packing the board for each seat |
+| `server/room.ts` | One room: seats, clock, lag, dropouts. Knows nothing about Cloudflare, so tests run it anywhere |
+| `server/index.ts` | Cloudflare's side: finds the room and connects the browser |
+| `web/online.ts` | The browser's end: connects, answers pings, reconnects |
+| `web/match.ts` | Plays through a room or against bots. The screens can't tell the difference |
 
 ### What the browser and the room say to each other
 
@@ -97,36 +107,36 @@ Short JSON messages over one WebSocket.
 
 | Browser sends | Meaning |
 |---|---|
-| `join { id }` | `id` is random and kept in the browser, so you get your own seat back after a drop |
-| `start` | Only from whoever made the room |
+| `join { id }` | `id` is random and kept by the tab, so you get your own seat back after a drop |
+| `start { level }` | Only from the host. `level` is for the bots |
 | `pick { tile }` | I want this hex |
-| `answer { contest, answer }` | My answer so far |
+| `answer { contest, answer }` | My answer so far. Rivals see how far along you are |
 | `defend { contest }` | I'll defend it |
 | `leave` | I give up on this puzzle |
 | `pong { n }` | Reply to `ping`, used to measure lag |
 
 | Room sends | Meaning |
 |---|---|
-| `lobby { seats, you }` | Who is here, and which seat is yours |
-| `state { time, tiles, players, contests }` | The whole board, after every change. It is small, so sending all of it is simpler than sending differences |
-| `puzzle { contest, kind, puzzle, start, end }` | Your puzzle. Rivals on the same hex get the same one |
-| `verdict { contest, result, frozenUntil }` | Right, fine so far, or wrong |
-| `event { … }` | Something to announce: taken, defended, under attack |
-| `over { ranking }` | Final scores |
-| `ping { n }` | Measures lag |
+| `lobby { seats, you, host, playing }` | Who is here, which seat is yours, and who can press Start |
+| `state { match, t, over, tiles, players, contests, late, events }` | The whole board, after every change and once a second. About 4 KB. You only get the puzzles you're on |
+| `ping { n }` | Every 2 seconds. Measures lag, and shows the line is alive |
+
+The first plan had separate `puzzle`, `verdict` and `over` messages. The puzzle and the ending now travel inside `state`. The verdict isn't sent at all: your browser judges your answer at once, so there's no wait, and the room judges it again to decide who gets the hex.
 
 ### Decisions
 
-- **Who was first:** the room credits each player's measured lag, up to 200 ms, and waits that long before naming a winner.
-- **Bad messages:** the room checks the size and shape of everything it receives, and drops what doesn't fit. Browsers can be tampered with.
-- **Someone drops out:** a bot plays their seat until they return.
-- **The room crashes:** that match is lost. Fine for three minutes.
+- **Who was first:** the room takes each player's measured lag off their time, up to 200 ms, and waits that long before naming a winner if someone else could still have been first (`RULES.lag`).
+- **Bad messages:** the room checks the size and shape of everything it receives, drops what doesn't fit, and listens to at most 40 messages a second from one person.
+- **Someone drops out:** a bot plays their seat until they return. A phone that goes silent counts as gone after 8 seconds.
+- **Forgotten rooms:** a lobby closes after 10 minutes, and a match with nobody watching after 30 seconds, so they don't eat into the free plan.
+- **The room crashes, or a new version is deployed:** that match is lost. Fine for three minutes.
 - **Saved data:** none.
+- **Known limit:** a tampered browser can solve puzzles by itself, because it has to be sent the puzzle to show it. Fine between friends. Think about it again for quick play with strangers (part 4).
 
 ### Tasks
 
-1. Room with `join`, `start` and `state`, tested with Vitest's Cloudflare support.
-2. `pick`, `answer`, `defend` and `leave`, with message checks and the 200 ms wait.
-3. The website plays through a room: lobby, link, and the existing screens fed by `state`.
-4. Dropping out and coming back.
-5. Play it with real friends on real connections. Does the timing feel fair?
+- [x] The rules forgive lag, show people's progress, and swap a person for a bot. Solo play is still identical to the prototype.
+- [x] The room, its message checks, and its tests with fake lag, dropouts and tampered messages.
+- [x] The website plays through a room: link, lobby, and the existing screens.
+- [x] Three automated players with different lag finish a whole match on Cloudflare's own server code, one dropping out and returning.
+- [ ] Play it with real friends on real connections. Does the timing feel fair? This needs it online first.

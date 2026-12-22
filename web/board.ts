@@ -2,7 +2,7 @@
 import { PUZZLES, RULES, type Game, type Tile } from '../shared/rules.ts';
 import { calm } from './browser.ts';
 import { ICONS } from './icons.tsx';
-import { ME, type Match } from './match.ts';
+import type { Match } from './match.ts';
 
 const S = 40, W = S * Math.sqrt(3), K = 0.78, DEEP = 9;   // hex size, its width, the tilt, and how thick a hex is
 const corner = (n: number, k = 0.955) => [[0, -S], [W / 2, -S / 2], [W / 2, S / 2], [0, S], [-W / 2, S / 2], [-W / 2, -S / 2]][n].map((v, i) => +(v * k * (i ? K : 1)).toFixed(1));
@@ -30,13 +30,13 @@ export function createBoard(svg: SVGSVGElement) {
   let built: Game | undefined, els = new Map<string, ReturnType<typeof parts>>();
 
   function draw(m: Match, dt: number) {
-    const g = m.game, live = m.mode === 'play', me = m.me, calls = live ? g.calls(ME) : [];
+    const g = m.game, live = m.mode === 'play', me = m.me, calls = live ? g.calls(m.seat) : [];
     if (g !== built) {
       built = g; svg.innerHTML = table + [...g.tiles.values()].map(hex).join('');
       els = new Map([...svg.querySelectorAll<SVGElement>('.tile')].map(e => [e.dataset.k!, parts(e)]));
     }
     for (const x of g.tiles.values()) {
-      const e = els.get(x.key)!, c = g.contests.get(x.key), can = live && !me.in?.duel && g.canPick(ME, x), hit = calls.some(k => k.tile === x);
+      const e = els.get(x.key)!, c = g.contests.get(x.key), can = live && !me.in?.duel && g.canPick(m.seat, x), hit = calls.some(k => k.tile === x);
       const goal = x.base ? 19 : x.owner === null ? 2 : !x.live ? 1 : 6 + 14 * (1 - Math.min(1, (g.t - x.since) / RULES.loosen));   // tall means hard to steal
       e.h += (goal - e.h) * (calm?.matches ? 1 : Math.min(1, dt * 9));
       if (Math.abs(e.h - e.drawn) > 0.15) {
@@ -48,7 +48,7 @@ export function createBoard(svg: SVGSVGElement) {
       if (secs !== e.tx) { e.tx = secs; e.text.textContent = secs; e.kind?.setAttribute('transform', secs ? 'translate(0 -13) scale(.72)' : ''); }
       const dots = c ? [...c.who.keys()].join('') : '';
       if (dots !== e.d) { e.d = dots; e.dots.innerHTML = [...dots].map((p, i) => `<circle class="dot p${p}" r="8" cx="${(i - (dots.length - 1) / 2) * 19}" cy="-25"/>`).join(''); }
-      const lab = (x.base ? 'Star base' : PUZZLES[x.type].name) + (x.diamond ? ', diamond worth 3' : '') + (x.owner === null ? ', empty' : x.owner === ME ? ', yours' : ', held by ' + g.players[x.owner].name) + (hit ? ', under attack, press to defend' : secs ? `, ${secs} to steal` : '');
+      const lab = (x.base ? 'Star base' : PUZZLES[x.type].name) + (x.diamond ? ', diamond worth 3' : '') + (x.owner === null ? ', empty' : x.owner === m.seat ? ', yours' : ', held by ' + g.players[x.owner].name) + (hit ? ', under attack, press to defend' : secs ? `, ${secs} to steal` : '');
       if (lab !== e.lab) { e.lab = lab; e.g.setAttribute('aria-label', lab); }
     }
   }

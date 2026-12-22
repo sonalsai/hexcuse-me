@@ -1,6 +1,6 @@
 // One match room: who sits where, and the only copy of the game that counts. It knows nothing about Cloudflare, so tests can run it anywhere.
 import { Game, RULES, type Level } from '../shared/rules.ts';
-import { BYE, pack, packEvents, parse, type FromRoom } from '../shared/net.ts';
+import { BYE, pack, packEvents, parse, type Daily, type FromRoom } from '../shared/net.ts';
 
 export interface Wire { send(text: string): void; close(code: number, reason: string): void }
 interface Seat { id: string; order: number; wire: Wire | null; lag: number; ping: number; asked: number; heard: number; count: number; acted: number; away: boolean; solves: number[] }   // times in ms. ping: the one still unanswered
@@ -12,6 +12,8 @@ export const LIMITS = { join: 5 * SECOND, ping: 2 * SECOND, silent: 8 * SECOND, 
 export class Room {
   game: Game | null = null;
   quick = false;                               // quick play: strangers, no host, starts by itself
+  daily?: { next(): Daily & { seed: number }; done(day: number, score: number): void };   // the daily board: a quick room for one person. It runs to the end even with nobody there, so a phone call doesn't cost you the day. next: which match to play. done: how the scored try went
+  private today?: Daily;
   seats: (Seat | null)[] = [null, null, null, null];
   private guests = new Map<Wire, number>();    // connected, but hasn't said "join" yet
   private began = 0; private order = 0; private opens = 0;   // opens: when a quick match starts
@@ -32,12 +34,13 @@ export class Room {
   private join(wire: Wire, id: string, back = false) {
     const now = this.now(), { seats } = this;
     this.guests.delete(wire);
+    if (this.daily) { id = 'me'; if (!this.playing && !back) { this.game = null; this.today = undefined; } }   // the address already says who it is
     let i = seats.findIndex(s => s?.id === id);                 // your own seat, or an empty one, or one whose owner dropped out
-    if (i < 0 && back) return wire.close(BYE.asleep, 'gone');
+    if (i < 0 && (back || this.daily && this.playing)) return wire.close(BYE.asleep, 'gone');
     if (i < 0) i = this.quick && this.game && !this.playing ? -1 : seats.indexOf(null);
     if (i < 0 && !this.quick) i = seats.findIndex(s => !s!.wire);
     if (i < 0) return wire.close(BYE.full, 'full');
-    if (this.quick && !seats.some(s => s?.wire)) this.opens = now + LIMITS.gather;
+    if (this.quick && !seats.some(s => s?.wire)) this.opens = now + (this.daily ? 0 : LIMITS.gather);
     const old = seats[i], mine = old?.id === id ? old : null;
     mine?.wire?.close(BYE.moved, 'moved');
     seats[i] = { id, order: mine?.order ?? ++this.order, wire, lag: 0, ping: 0, asked: 0, heard: now, count: 0, acted: now, away: false, solves: mine?.solves ?? [] };
@@ -87,9 +90,10 @@ export class Room {
   }
 
   private start(level: Level) {
-    this.game = new Game({ seed: crypto.getRandomValues(new Uint32Array(1))[0], level, humans: this.seats.flatMap((s, i) => s?.wire ? [i] : []), hold: RULES.lag });
+    const next = this.daily?.next(); this.today = next && { day: next.day, counts: next.counts };
+    this.game = new Game({ seed: next?.seed ?? crypto.getRandomValues(new Uint32Array(1))[0], level, humans: this.seats.flatMap((s, i) => s?.wire ? [i] : []), hold: RULES.lag });
     this.began = this.now(); for (const s of this.seats) if (s) s.acted = this.began;
-    this.state(true);
+    this.lobby(); this.state(true);
   }
 
   /* ---------- the clock ---------- */
@@ -108,7 +112,7 @@ export class Room {
     if (this.playing) { this.advance(); this.state(); this.active = now; }
     else if (now - this.active > LIMITS.idle) for (const s of seats) if (s?.wire) { const { wire } = s; this.drop(wire); wire.close(BYE.asleep, 'asleep'); }
     if (seats.some(s => s?.wire) || this.guests.size) this.peopled = now;
-    else if (!this.playing || now - this.peopled > LIMITS.empty) { this.game = null; this.seats = [null, null, null, null]; return false; }
+    else if (!this.playing || now - this.peopled > (this.daily ? RULES.seconds * SECOND : LIMITS.empty)) { this.game = null; this.seats = [null, null, null, null]; return false; }
     return true;
   }
   private advance() { const g = this.game!; g.tick(Math.max(0, (this.now() - this.began) / SECOND - g.t)); }
@@ -117,7 +121,7 @@ export class Room {
   private tell(s: Seat, m: FromRoom) { try { s.wire?.send(JSON.stringify(m)); } catch { /* it's closing, and drop() follows */ } }
   private lobby() {
     const seats = this.seats.map(s => !!s?.wire && !s.away), { host, playing } = this, wait = this.quick && !this.game ? Math.max(0, this.opens - this.now()) : undefined;
-    this.seats.forEach((s, you) => { if (s) this.tell(s, { type: 'lobby', seats, you, host, playing, wait }); });
+    this.seats.forEach((s, you) => { if (s) this.tell(s, { type: 'lobby', seats, you, host, playing, wait, daily: this.today }); });
   }
   private state(force = false) {               // when something changed, and once a second to keep the clocks together
     const g = this.game!, seen = JSON.stringify(pack(g, -1, RULES.lag)), now = this.now();
@@ -125,6 +129,7 @@ export class Room {
     this.seen = seen; this.sent = now;
     const events = packEvents(g.events.splice(0));
     this.seats.forEach((s, i) => { if (s?.wire) this.tell(s, { type: 'state', match: this.began, t: g.t, events, ...pack(g, i, RULES.lag) }); });
+    if (g.over && this.today?.counts && this.seats[0]?.wire && !this.seats[0].away) this.daily!.done(this.today.day, g.players[0].score);   // not if a computer finished it for them
     if (g.over) { this.active = now; this.seats = this.seats.map(s => s?.wire ? s : null); this.lobby(); }
   }
 }

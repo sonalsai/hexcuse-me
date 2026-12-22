@@ -88,3 +88,15 @@ test('quick play: two strangers press the button, the match starts by itself, an
   expect(sockets.every(s => s.readyState === 3)).toBe(true);
   a.start(); await go(600, a); expect([a.mode, a.online?.link]).toEqual(['lobby', 'on']); expect(asked).toHaveBeenCalledTimes(4);   // "Play again" looks for a new match
 });
+
+test('the daily board: scored once, saved with its result, and compared with everyone', async () => {
+  vi.useFakeTimers({ now: Date.UTC(2026, 11, 28, 9) }); vi.stubGlobal('WebSocket', FakeSocket); vi.stubGlobal('location', { protocol: 'http:', host: 'test', origin: 'http://test' }); sockets = []; room = new Room(() => performance.now()); room.quick = true;
+  let tries = 0; const scores: number[] = []; room.daily = { next: () => ({ day: 7, counts: !tries++, seed: 5 }), done: (_, s) => scores.push(s) };
+  const saved = new Map<string, string>(); vi.stubGlobal('localStorage', { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => saved.set(k, v) });
+  const asked = vi.fn(async (_: string) => Response.json({ players: 3, beat: 1 })); vi.stubGlobal('fetch', asked);
+  const go = async (ms: number, m: Match) => { for (let t = 0; t < ms; t += 100) { await Promise.resolve(); run(100, m); } };
+  tab(); const m = new Match(); m.join('daily'); await go(300, m); expect([m.mode, m.seat, m.online?.daily]).toEqual(['play', 0, { day: 7, counts: true }]); expect(m.try).toMatchObject({ day: 7, score: null });
+  for (let i = 0; i < 10; i++) { m.back(); await go(18_100, m); } await go(1500, m);
+  expect(m.mode).toBe('end'); expect(m.try).toMatchObject({ day: 7, streak: 1, score: scores[0] }); expect(m.past[0]).toMatchObject({ daily: true, friends: false }); expect(asked.mock.calls).toEqual([[`/daily/7/${scores[0]}`]]); expect(m.standing).toEqual({ players: 3, beat: 1 });
+  const first = m.try; m.start(); await go(300, m); expect([m.mode, m.online?.daily?.counts]).toEqual(['play', false]); for (let i = 0; i < 10; i++) { m.back(); await go(18_100, m); } expect(m.mode).toBe('end'); expect(m.try).toEqual(first); expect(scores).toHaveLength(1);
+});

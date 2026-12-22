@@ -13,6 +13,8 @@ button{font:inherit;color:inherit;border:0;cursor:var(--hand);touch-action:manip
 button:focus-visible,input:focus-visible+span{outline:3px solid #fff;outline-offset:2px}
 svg{display:block}
 [hidden]{display:none!important}
+.creature{position:fixed;z-index:1;left:-21px;top:-18px;width:42px;height:36px;background-size:200% 100%;image-rendering:pixelated;pointer-events:none;will-change:transform}   /* whole pixels: 14 by 12, three times as big */
+@media(max-width:759px){.creature{left:-14px;top:-12px;width:28px;height:24px}.creature:nth-child(n+6){display:none}}
 .ring{position:fixed;z-index:9;left:-20px;top:-20px;width:40px;pointer-events:none;will-change:transform;transition:opacity .3s}
 .ring path{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .ring .edge{stroke:#1d0e27;stroke-width:5.5}

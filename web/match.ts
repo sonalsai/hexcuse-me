@@ -26,6 +26,7 @@ export class Match {
   paused = false;
   level: Level = LEVELS.find(l => l === read('level')) ?? 'easy';
   solid = read('board') !== 'flat';            // 3D, or the drawn board
+  creatures = read('creatures') !== 'off';
   last = ''; said = '';                        // the line on screen, and the line for screen readers
   times: number[][] = [];                      // my solve times, by puzzle
   ripple?: (x: Tile) => void;                  // set by the board
@@ -85,6 +86,7 @@ export class Match {
   }
   setLevel(l: Level) { this.level = l; save('level', l); this.refresh(); }
   setSolid(on: boolean) { this.solid = on; save('board', on ? '3d' : 'flat'); this.refresh(); }
+  setCreatures(on: boolean) { this.creatures = on; save('creatures', on ? 'on' : 'off'); this.refresh(true); }
   sound() { toggleSound(); this.refresh(true); }
   setPause(on: boolean) {
     if (this.mode !== 'play' || this.paused === on) return;

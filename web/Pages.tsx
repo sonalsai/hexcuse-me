@@ -144,7 +144,7 @@ export function Settings({ m }: M) {
   const [sure, setSure] = useState(false), { length } = m.past;
   return <section id="panel" data-view="settings" aria-label="Settings">
     <h2>Settings</h2>
-    <div className="card"><Switch name="Sound" note="Beeps for wins, losses and attacks." on={soundOn()} set={() => m.sound()} /><Switch name="3D board" note="Turn this off if the game feels slow or your phone gets warm." on={m.solid} set={on => m.setSolid(on)} /></div>
+    <div className="card"><Switch name="Sound" note="Beeps for wins, losses and attacks." on={soundOn()} set={() => m.sound()} /><Switch name="3D board" note="Turn this off if the game feels slow or your phone gets warm." on={m.solid} set={on => m.setSolid(on)} /><Switch name="Creatures" note="The little ones wandering around the menus." on={m.creatures} set={on => m.setCreatures(on)} /></div>
     <div className="card"><Levels m={m} /><p className="soft">Used for matches on your own, and for empty seats when you play with friends.</p></div>
     <div className="card"><h3>Your results</h3><p className="soft">{length ? `${length} ${length === 1 ? 'match is' : 'matches are'} saved in this browser. Nobody else can see them. Deleting them also ends your daily streak.` : 'Nothing saved yet. Results stay in this browser.'}</p>
       {length > 0 && (sure ? <div className="row"><button className="alt danger" type="button" onClick={() => { m.clear(); setSure(false); }}>Delete them for good</button><button className="alt" type="button" autoFocus onClick={() => setSure(false)}>Keep them</button></div>

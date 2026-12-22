@@ -242,7 +242,7 @@ kbd{display:inline-block;min-width:34px;text-align:center;font:500 14px Rubik,sa
  /* Home is one grid of three columns: the board takes two, and everything below keeps to the same lines */
  .home{--cols:minmax(0,1fr) minmax(0,1fr) max(310px,(100% - 28px)/3)}
  .home main{display:grid;grid-template-columns:var(--cols);gap:14px;width:min(1192px,100% - 48px);margin-inline:auto;padding-block:24px}
- .page.home #stage{grid-column:span 2;height:auto;min-height:clamp(330px,min(100dvh - 296px,46vw),600px);background:rgb(29 14 39/.55);border-radius:16px;overflow:hidden}   /* 296px: the header, the guide for new players, and the gaps */
+ .page.home #stage{grid-column:span 2;height:auto;min-height:clamp(330px,min(100dvh - 296px,46vw),600px);overflow:hidden}   /* 296px: the header, the guide for new players, and the gaps */
  .page.home #panel{padding:20px;background:var(--plate);border-radius:16px}
  .page.home #panel>*{max-width:none}
  .home h2{font-size:36px}

@@ -100,3 +100,42 @@ test('300 whole matches between bots: nothing gets stuck, and the pace is what t
   expect(full / n).toBeGreaterThan(100); expect(full / n).toBeLessThan(140);
   expect(duels / n).toBeGreaterThan(5); expect(BOTS.defend).toBe(0.35);
 });
+
+/* ---------- online ---------- */
+const race = () => {                           // two people on one hex, in a room that forgives lag
+  const g = new Game({ seed: 5, humans: [0, 1], hold: RULES.lag }); g.players.forEach(p => { p.wake = Infinity; });
+  give(g, 1, '-2,0', '-2,1'); g.pick(0, '-2,2'); g.pick(1, '-2,2'); run(g, 2);
+  return { g, c: g.players[0].in! };
+};
+
+test('lag is forgiven: solving first wins, even when the answer arrives second', () => {
+  const { g, c } = race(); expect(g.answer(1, solve(c), 0.02)).toBe('ok'); expect(tile(g, '-2,2').owner).toBe(null);
+  run(g, 0.1); expect(g.answer(0, solve(c), 0.18)).toBe('ok'); expect(tile(g, '-2,2').owner).toBe(0);
+  expect(g.players[1].bonus).toBe(true); expect(g.players[1].late).toBe(null);
+});
+
+test('a claimed lag of ten seconds counts as 0.2', () => {
+  const { g, c } = race(); g.answer(1, solve(c)); run(g, 0.3); expect(tile(g, '-2,2').owner).toBe(1);
+  const next = race(); next.g.answer(1, solve(next.c)); run(next.g, 0.15); next.g.answer(0, solve(next.c), 10); expect(tile(next.g, '-2,2').owner).toBe(0);
+  const slow = race(); slow.c.who.get(0)!.start = slow.g.t; slow.g.answer(0, solve(slow.c), 10); expect(slow.c.who.get(0)!.solved).toBe(slow.g.t);
+});
+
+test('the room does not wait when nobody else could have been first', () => {
+  const g = new Game({ seed: 5, humans: [0, 1], hold: RULES.lag }); g.pick(0, '-2,2'); run(g, 1);
+  g.answer(0, solve(g.players[0].in!)); expect(tile(g, '-2,2').owner).toBe(0);
+});
+
+test('an answer sent just in time still counts, and a later one does not', () => {
+  const { g, c } = race(); run(g, 8.1); expect(g.t).toBeGreaterThan(c.who.get(0)!.end);
+  expect(g.answer(1, solve(c), 0)).toBe('wait'); expect(g.answer(0, solve(c), 0.15)).toBe('ok'); run(g, 0.3); expect(tile(g, '-2,2').owner).toBe(0);
+});
+
+test('rivals see progress, and a wrong answer resets it', () => {
+  const { g, c } = race(); c.type = 3; c.puzzle = { seq: [1, 2, 3, 4] };
+  g.answer(0, [1, 2]); expect(c.who.get(0)!.done).toBe(2); g.answer(0, [1, 2, 5]); expect(c.who.get(0)!.done).toBe(0);
+});
+
+test('a bot takes over a seat, and gives it back', () => {
+  const { g } = race(); g.seat(0, false); expect(g.players[0].in).toBe(null); run(g, 1.2); expect(g.players[0].in).not.toBe(null);
+  g.seat(0, true); expect(g.players[0].in).toBe(null); run(g, 20); expect(g.players[0].in).toBe(null);
+});

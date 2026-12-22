@@ -1,14 +1,17 @@
-// One player's match: the clock, input, messages and sounds. No drawing and no React.
+// One player's match, against bots or through a room: the clock, input, messages and sounds. No drawing and no React.
 import { Game, LEVELS, PUZZLES, RULES, type Answer, type Contest, type GameEvent, type Level, type Tile } from '../shared/rules.ts';
+import { unpack, type FromRoom } from '../shared/net.ts';
 import { calm, read, save } from './browser.ts';
+import { connect, type Link, type Online } from './online.ts';
 import { beep, toggleSound } from './sound.ts';
 
-export const ME = 0;
 const demo = () => new Game({ humans: [], level: 'normal' });   // the bots playing behind the menu
 
 export class Match {
   game = demo();
-  mode: 'menu' | 'practice' | 'play' | 'end' = 'menu';
+  mode: 'menu' | 'practice' | 'lobby' | 'play' | 'end' = 'menu';
+  seat = 0;                                    // which player I am
+  online: { code: string; link: Link; seats: boolean[]; host: number } | null = null;   // the room I'm in, if any
   kind = 0;                                    // the puzzle being practised
   paused = false;
   level: Level = LEVELS.find(l => l === read('level')) ?? 'easy';
@@ -17,69 +20,112 @@ export class Match {
   ripple?: (x: Tile) => void;                  // set by the board
   view = '';                                   // changes whenever React has something new to show
   private began = 0;
+  private net?: Online; private round = 0;     // the connection, and which of the room's matches this is
+  private sent = 0; private ice = { id: 0, until: 0 };   // online I see my own verdict at once: the puzzle I solved, and the one I'm frozen on
   private views = new Set<() => void>(); private frames = new Set<(dt: number) => void>();
 
   subscribe = (f: () => void) => { this.views.add(f); return () => { this.views.delete(f); }; };
   onFrame(f: (dt: number) => void) { this.frames.add(f); return () => { this.frames.delete(f); }; }
 
   /* ---------- what the screens read ---------- */
-  get me() { return this.game.players[ME]; }
+  get me() { return this.game.players[this.seat]; }
   get seconds() { return Math.ceil(RULES.seconds - this.game.t); }
-  get frozen() { return this.game.t < this.me.frozen; }
-  get waiting() { const e = this.me.in?.who.get(ME); return !!e && this.game.t < e.start; }
-  get call(): Contest | undefined { return this.mode === 'play' && !this.paused ? this.game.calls(ME)[0] : undefined; }
+  get frozen() { const { t } = this.game, on = this.me.in ?? this.me.late; return t < this.me.frozen || (on?.id === this.ice.id && t < this.ice.until); }
+  get waiting() { const e = this.me.in?.who.get(this.seat); return !!e && this.game.t < e.start; }
+  get call(): Contest | undefined { return this.mode === 'play' && !this.paused ? this.game.calls(this.seat)[0] : undefined; }
   get left() {                                 // how much of my countdown is left, from 1 to 0
-    const { t } = this.game, { in: c, late } = this.me, e = c?.who.get(ME);
+    const { t } = this.game, { in: c, late } = this.me, e = c?.who.get(this.seat);
     return Math.max(0, e ? (t < e.start ? 1 : (e.end - t) / (e.end - e.start)) : late ? (late.until - t) / RULES.late : 0);
   }
   get rivals() {                               // the others on my hex, with progress in fifths
-    return [...this.me.in?.who ?? []].filter(([i]) => i !== ME).map(([i, e]) => ({ i, done: Math.max(0, Math.min(5, Math.floor((this.game.t - e.start) / (e.doneAt! - e.start) * 5))) || 0 }));
+    return [...this.me.in?.who ?? []].filter(([i]) => i !== this.seat).map(([i, e]) => ({ i, done: e.done ?? (Math.max(0, Math.min(5, Math.floor((this.game.t - e.start) / (e.doneAt! - e.start) * 5))) || 0) }));
   }
-  who(i: number) { return i === ME && (this.mode === 'play' || this.mode === 'end') ? 'You' : this.game.players[i].name; }
+  who(i: number) { return i === this.seat && (this.mode === 'play' || this.mode === 'end') ? 'You' : this.game.players[i].name; }
   result() {
     const rank = this.game.ranking(), above = rank.filter(p => p.score > this.me.score).length, tie = rank.filter(p => p.score === this.me.score).length > 1;
     return { rank, won: !above, title: above ? `${rank[0].name} wins. You came ${['', 'second', 'third', 'fourth'][above]}.` : tie ? 'A tie for first place' : 'You win!' };
   }
 
   /* ---------- what the screens do ---------- */
-  menu() { this.mode = 'menu'; this.paused = false; this.game = demo(); this.refresh(); }
+  menu() { this.net?.close(); this.net = undefined; this.online = null; this.seat = 0; this.mode = 'menu'; this.paused = false; this.game = demo(); this.refresh(); }
   practice(kind: number) { this.mode = 'practice'; this.kind = kind; this.refresh(); }
-  start() {
-    this.mode = 'play'; this.paused = false; this.last = 'Pick a hex with a white edge.'; this.times = PUZZLES.map(() => []);
-    this.game = new Game({ level: this.level }); beep(440, 660); this.refresh();
+  join(code: string) {                         // go into a match room
+    this.menu(); this.mode = 'lobby'; this.round = 0; this.online = { code, link: 'joining', seats: [false, false, false, false], host: -1 };
+    this.net = connect(code, m => this.receive(m), link => { this.online!.link = link; this.refresh(); });
+    this.refresh();
+  }
+  start() { if (this.net) this.net.send({ type: 'start', level: this.level }); else this.begin(new Game({ level: this.level })); }
+  private begin(g: Game) {
+    this.game = g; this.mode = 'play'; this.paused = false; this.last = 'Pick a hex with a white edge.'; this.times = PUZZLES.map(() => []); this.sent = 0;
+    beep(440, 660); this.refresh();
   }
   setLevel(l: Level) { this.level = l; save('level', l); this.refresh(); }
   sound() { toggleSound(); this.refresh(true); }
   setPause(on: boolean) {
     if (this.mode !== 'play' || this.paused === on) return;
-    this.paused = on;
-    if (on && this.me.in) { this.game.leave(ME); this.last = 'Pick a hex to carry on.'; }
+    this.paused = on;                          // friends can't be paused, so online this only asks whether you want to go
+    if (on && !this.net && this.me.in) { this.game.leave(this.seat); this.last = 'Pick a hex to carry on.'; }
     this.refresh();
   }
   act(key: string) {                           // a hex was pressed
     if (this.mode !== 'play' || this.paused) return;
     const g = this.game, c = g.contests.get(key), x = g.tiles.get(key);
-    if (c && g.calls(ME).includes(c)) return this.defend(c);
-    if (!x || this.me.in?.tile === x || this.me.in?.duel || !g.canPick(ME, x)) return;
-    g.leave(ME); if (g.pick(ME, key)) beep(380);
+    if (c && g.calls(this.seat).includes(c)) return this.defend(c);
+    if (!this.net) { if (g.go(this.seat, key)) beep(380); }
+    else if (x && this.me.in?.tile !== x && !this.me.in?.duel && g.canPick(this.seat, x)) { this.net.send({ type: 'pick', tile: key }); beep(380); }
     this.refresh();
   }
-  defend(c = this.call) { if (c && this.game.defend(ME, c)) beep(440, 550); this.refresh(); }
-  leave() { if (this.mode === 'play' && this.me.in) { this.game.leave(ME); this.last = 'Pick another hex.'; this.refresh(); } }
+  defend(c = this.call) {
+    if (!c) return;
+    if (this.net) { this.net.send({ type: 'defend', contest: c.id }); beep(440, 550); } else if (this.game.defend(this.seat, c)) beep(440, 550);
+    this.refresh();
+  }
+  leave() {
+    if (this.mode !== 'play' || !this.me.in) return;
+    if (this.net) this.net.send({ type: 'leave' }); else this.game.leave(this.seat);
+    this.last = 'Pick another hex.'; this.refresh();
+  }
   submit(id: number, a: Answer) {
     const { game: g, me } = this, on = me.in ?? me.late;
     if (this.paused || on?.id !== id) return 'wait';
-    const v = g.answer(ME, a), took = g.t - this.began;
+    const v = this.net ? this.send(id, a) : g.answer(this.seat, a), took = g.t - this.began;
     if (v === 'ok') { this.times[on.type].push(took); this.last = `Got it in ${took.toFixed(1)}s.`; }
     if (v === 'no') beep(160);
     this.refresh();
     return v;
   }
 
+  /* ---------- the room ---------- */
+  private send(id: number, a: Answer) {        // both ends judge the answer: mine shows the verdict without a wait, and the room's decides who gets the hex
+    const { in: c, late } = this.me, on = (c ?? late)!;
+    if (this.online?.link !== 'on' || this.frozen || this.waiting || this.sent === id) return 'wait';
+    this.net!.send({ type: 'answer', contest: id, answer: a });
+    const v = PUZZLES[on.type].judge(on.puzzle, a);
+    if (v === 'ok') this.sent = id;
+    if (v === 'no') this.ice = { id, until: this.game.t + RULES.freeze };
+    return v;
+  }
+  private receive(m: FromRoom) {
+    if (m.type === 'lobby') {
+      const { you, seats, host, playing } = m, o = this.online!;
+      if (this.mode === 'play' && !playing) { this.mode = 'lobby'; this.game = demo(); }   // the match ended while I was away
+      if (this.mode === 'play') seats.forEach((here, i) => { if (i !== you && here !== o.seats[i]) this.said = this.last = this.game.players[i].name + (here ? ' joined.' : ' dropped out. A computer plays on.'); });
+      this.seat = you; Object.assign(o, { seats, host });
+    }
+    if (m.type === 'state') {
+      if (m.match !== this.round) { this.round = m.match; this.begin(new Game({ humans: [] })); }
+      const events = unpack(this.game, m, this.seat), e = this.me.in?.who.get(this.seat); if (e) this.began = e.start;
+      if (this.mode === 'play') { events.forEach(e => this.hear(e)); if (this.game.over) this.finish(); }
+    }
+    this.refresh();
+  }
+
   /* ---------- the loop ---------- */
   step(dt: number) {
-    if (!this.paused && !(this.mode === 'menu' && calm?.matches)) this.game.tick(dt);
-    const e = this.me.in?.who.get(ME); if (e) this.began = e.start;
+    if (this.net && this.mode === 'play') {    // the room plays the match; here only the clock runs on between its messages
+      const g = this.game, { late } = this.me; g.t = Math.min(RULES.seconds, g.t + dt); if (late && g.t > late.until) this.me.late = null;
+    } else if (!this.paused && !((this.mode === 'menu' || this.mode === 'lobby') && calm?.matches)) this.game.tick(dt);
+    const e = this.me.in?.who.get(this.seat); if (e) this.began = e.start;
     for (const e of this.game.events.splice(0)) if (this.mode === 'play') this.hear(e);
     if (this.game.over && this.mode === 'play') this.finish();
     else if (this.game.over && this.mode !== 'end') this.game = demo();
@@ -94,22 +140,22 @@ export class Match {
     const { late } = this.me;
     if (e.type === 'take') {
       this.ripple?.(e.tile);
-      if (e.by === ME) { beep(520, 780); if (e.cut) this.last += ` That cut off ${e.cut} more.`; if (e.duel) this.last = 'Duel won. ' + this.last; this.said = this.last; }
-      else if (e.from === ME) { this.said = this.last = `${this.who(e.by)} took your hex` + (e.cut ? ` and cut off ${e.cut} more.` : '.'); beep(300, 200); }
+      if (e.by === this.seat) { beep(520, 780); if (e.cut) this.last += ` That cut off ${e.cut} more.`; if (e.duel) this.last = 'Duel won. ' + this.last; this.said = this.last; }
+      else if (e.from === this.seat) { this.said = this.last = `${this.who(e.by)} took your hex` + (e.cut ? ` and cut off ${e.cut} more.` : '.'); beep(300, 200); }
       else if (late?.by === e.by && late.until === e.t + RULES.late) { this.last = `${this.who(e.by)} got there first.`; beep(260); }
     }
     if (e.type === 'held') {
       this.ripple?.(e.tile);
-      if (e.by === ME) { this.said = this.last = 'Defended. ' + this.last; beep(520, 660, 880); }
+      if (e.by === this.seat) { this.said = this.last = 'Defended. ' + this.last; beep(520, 660, 880); }
       else if (late?.by === e.by) { this.last = `${this.who(e.by)} defended it.`; beep(260); }
     }
-    if (e.type === 'attack' && e.on === ME && this.game.calls(ME).length) { beep(700, 700); this.said = `${this.who(e.by)} is after your ${PUZZLES[e.tile.type].name} hex. Press D to defend.`; }
-    if (e.type === 'bonus' && e.by === ME) { this.last = `Bonus: ${RULES.bonus} extra seconds on your next steal.`; beep(520, 620); }
-    if (e.type === 'slow' && e.by === ME) { this.last = 'Out of time.'; beep(200); }
+    if (e.type === 'attack' && e.on === this.seat && this.game.calls(this.seat).length) { beep(700, 700); this.said = `${this.who(e.by)} is after your ${PUZZLES[e.tile.type].name} hex. Press D to defend.`; }
+    if (e.type === 'bonus' && e.by === this.seat) { this.last = e.to === undefined ? `Bonus: ${RULES.bonus} extra seconds on your next steal.` : `${this.who(e.to)} was just ahead. You get ${RULES.bonus} extra seconds on your next steal.`; beep(520, 620); }
+    if (e.type === 'slow' && e.by === this.seat) { this.last = 'Out of time.'; beep(200); }
   }
   private refresh(force = false) {             // the countdown bars move every frame and use onFrame instead
     const { in: c, late } = this.me;
-    const view = JSON.stringify([this.mode, this.paused, this.kind, this.level, this.last, this.said, this.seconds, this.game.players.map(p => p.score), c?.id, c?.duel, this.waiting, this.rivals, late?.id, this.frozen, this.call?.id]) + (force ? performance.now() : '');
+    const view = JSON.stringify([this.mode, this.online, this.seat, this.paused, this.kind, this.level, this.last, this.said, this.seconds, this.game.players.map(p => p.score), c?.id, c?.duel, this.waiting, this.rivals, late?.id, this.frozen, this.call?.id]) + (force ? performance.now() : '');
     if (view === this.view) return;
     this.view = view; for (const f of this.views) f();
   }

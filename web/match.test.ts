@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { BOTS, RULES } from '../shared/rules.ts';
-import { ME, Match } from './match.ts';
+import { Match } from './match.ts';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 const storage = (level: string) => vi.stubGlobal('localStorage', { getItem: () => level, setItem() {} });
@@ -36,7 +36,7 @@ test('a wrong answer freezes the puzzle, then lets you try again', () => {
 
 test('pressing another hex swaps puzzles, but a duel cannot be dropped that way', () => {
   const m = begin(); m.act('-2,2'); m.act('-3,2'); expect(m.me.in!.tile.key).toBe('-3,2');
-  m.leave(); const g = m.game; g.tiles.get('-2,2')!.owner = ME; g.tiles.get('-2,1')!.owner = 1; g.tiles.get('-2,0')!.owner = 1; g.remap();
+  m.leave(); const g = m.game; g.tiles.get('-2,2')!.owner = m.seat; g.tiles.get('-2,1')!.owner = 1; g.tiles.get('-2,0')!.owner = 1; g.remap();
   g.pick(1, '-2,2'); expect(m.call).toBeTruthy(); m.act('-2,2'); expect(m.me.in!.duel).toBe(true); m.act('-3,2'); expect(m.me.in!.tile.key).toBe('-2,2');
 });
 

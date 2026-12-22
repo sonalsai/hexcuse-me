@@ -1,15 +1,21 @@
 :root{color-scheme:dark;--ground:#2c1838;--plate:#1d0e27;--raise:#432a54;--ink:#f8efe3;--soft:#cdb9da;
---p0:#ffcf33;--p1:#f0443e;--p2:#3d8bfd;--p3:#35c79a;--big:'Lilita One',Rubik,system-ui,sans-serif}
+--p0:#ffcf33;--p1:#f0443e;--p2:#3d8bfd;--p3:#35c79a;--big:'Lilita One',Rubik,system-ui,sans-serif;
+--arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='30'%3E%3Cpath d='M4 3v20l5.4-4.6 3.4 7.8 4-1.7-3.4-7.7 7.1-.5z' fill='%23f8efe3' stroke='%231d0e27' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E") 4 3,default;
+--hand:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='30'%3E%3Cpath d='M4 3v20l5.4-4.6 3.4 7.8 4-1.7-3.4-7.7 7.1-.5z' fill='%23ffcf33' stroke='%231d0e27' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E") 4 3,pointer}
 *{box-sizing:border-box;min-width:0}
+html{cursor:var(--arrow)}
 html,body{height:100%}
 body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif;overflow-wrap:break-word}
 h1,h2,p,ol,ul{margin:0}
 h1,h2{font-family:var(--big);font-weight:400;line-height:1.05;text-wrap:balance}
 ol,ul{padding:0;list-style:none}
-button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;border:0;cursor:var(--hand);touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button:focus-visible,input:focus-visible+span{outline:3px solid #fff;outline-offset:2px}
 svg{display:block}
 [hidden]{display:none!important}
+.ring{position:fixed;z-index:9;left:-20px;top:-20px;width:40px;pointer-events:none;will-change:transform;transition:opacity .3s}
+.ring path{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.ring .edge{stroke:#1d0e27;stroke-width:5.5}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 #root{height:100%}
@@ -37,8 +43,8 @@ h1{font-size:24px;flex:1}
 #stage{position:relative;min-height:0}
 #board{width:100%;height:100%;position:relative}
 #board>*{position:absolute;inset:0;width:100%;height:100%;display:block}
-.spots button{position:absolute;padding:0;background:none;cursor:default;outline:none}
-.spots .can{cursor:pointer}
+.spots button{position:absolute;padding:0;background:none;cursor:var(--arrow);outline:none}
+.spots .can{cursor:var(--hand)}
 .tile .top{fill:var(--c)}.tile .l{fill:var(--l)}.tile .r{fill:var(--r)}
 .tile .ico{fill:none;stroke:#1d0e27;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;opacity:.72}
 .tile.free .ico{stroke:#e9daf4;opacity:.6}
@@ -46,13 +52,13 @@ h1{font-size:24px;flex:1}
 .tile .edge{fill:none;stroke:none;stroke-width:3.5;stroke-linejoin:round}
 .tile .crackline{fill:none;stroke:#1d0e27;stroke-width:2.6;opacity:.8;stroke-linejoin:round;display:none}
 .tile.bridge .crackline{display:block}
-.tile.can{cursor:pointer}.tile.can .edge{stroke:#fff}.tile.can.free{--c:#8c69a9;--r:#6d4f86;--l:#563b6c}.tile.can .ico{opacity:1}
+.tile.can{cursor:var(--hand)}.tile.can .edge{stroke:#fff}.tile.can.free{--c:#8c69a9;--r:#6d4f86;--l:#563b6c}.tile.can .ico{opacity:1}
 .tile.can:hover .top{fill:color-mix(in srgb,var(--c) 75%,#fff)}
 .tile.shield .edge{stroke:#fff;stroke-dasharray:3 7;stroke-linecap:round}
 .tile.dark .top{fill:color-mix(in srgb,var(--c) 34%,#1d0e27)}.tile.dark .l,.tile.dark .r{fill:#160a1e}
 .tile.dark .ico{stroke:var(--c);opacity:.6}.tile.dark text{fill:#fff}
 .tile.mine .edge{stroke:var(--me);stroke-width:7}
-.tile.hit{cursor:pointer}.tile.hit .edge{stroke:#fff;stroke-width:8}
+.tile.hit{cursor:var(--hand)}.tile.hit .edge{stroke:#fff;stroke-width:8}
 .tile:focus{outline:none}.tile:focus-visible .edge{stroke:#fff;stroke-width:8}
 .dot{fill:var(--c);stroke:#1d0e27;stroke-width:2.5}
 @media(prefers-reduced-motion:no-preference){
@@ -72,13 +78,13 @@ h2{font-size:24px}
 .soft{color:var(--soft)}
 h3{margin:0;font:400 19px/1.1 var(--big)}
 h3 small{font:400 14px Rubik,sans-serif;color:var(--soft);margin-left:8px}
-a{color:inherit}
+a{color:inherit;cursor:var(--hand)}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .row>*{flex:1}
 .seg{border:0;padding:0;margin:0}
 .seg legend{padding:0 0 4px;font-size:14px;color:var(--soft)}
 .seg input{position:absolute;opacity:0}
-.seg span{display:grid;place-items:center;min-height:44px;border-radius:10px;background:var(--raise);cursor:pointer;font-weight:500}
+.seg span{display:grid;place-items:center;min-height:44px;border-radius:10px;background:var(--raise);cursor:var(--hand);font-weight:500}
 .seg input:checked+span{background:var(--ink);color:var(--plate)}
 .go,.alt{min-height:50px;border-radius:12px;padding:8px 16px;font-weight:700}
 .go{background:var(--p0);color:#1d0e27;font:400 21px/1 var(--big);box-shadow:0 4px 0 #a87a08}
@@ -196,9 +202,9 @@ a:focus-visible{outline:3px solid #fff;outline-offset:-3px;border-radius:10px}
 .keys{margin:0;display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center;color:var(--soft)}
 .keys dd{margin:0}
 kbd{display:inline-block;min-width:34px;text-align:center;font:500 14px Rubik,sans-serif;color:var(--ink);background:var(--raise);border-radius:7px;padding:4px 9px;box-shadow:0 2px 0 #0c0411}
-.switch{display:flex;align-items:center;gap:16px;color:var(--soft);cursor:pointer;min-height:44px}
+.switch{display:flex;align-items:center;gap:16px;color:var(--soft);cursor:var(--hand);min-height:44px}
 .switch span{flex:1}
-.switch input{appearance:none;flex:none;width:52px;height:30px;margin:0;border-radius:15px;background:#7a6289;position:relative;cursor:pointer;transition:background .15s}
+.switch input{appearance:none;flex:none;width:52px;height:30px;margin:0;border-radius:15px;background:#7a6289;position:relative;cursor:var(--hand);transition:background .15s}
 .switch input::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:translate .15s}
 .switch input:checked{background:var(--p3)}.switch input:checked::after{translate:22px}
 .switch input:focus-visible{outline:3px solid #fff;outline-offset:2px}

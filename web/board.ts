@@ -11,7 +11,7 @@ const side = (a: number, b: number, h: number) => { const [x, y] = corner(a), [u
 const STAR = 'M0-17L5-6 17-5 8 3 11 15 0 9-11 15-8 3-17-5-5-6Z', GEM = 'M0-29L9-20 0-9-9-20Z';
 const place = (x: Tile) => [W * (x.q + x.r / 2), 1.5 * S * x.r * K];
 const PLATE = 'M-240 0L-124-146H124L240 0 124 146H-124Z';
-const CHIPS = [[-236, -160, 1], [-206, -176, 0], [226, -168, 2], [240, 142, 0], [-240, 138, 3], [-214, 160, 2], [212, 164, 1]];
+const CHIPS = [[-236, -160, 1], [-206, -176, 0], [206, -176, 3], [236, -160, 2], [-240, 138, 3], [-214, 160, 2], [214, 160, 1], [240, 138, 0]];
 
 const table = `<g aria-hidden="true">${CHIPS.map(([x, y, p]) => `<g class="p${p}" transform="translate(${x} ${y}) scale(.3)"><path d="${side(4, 3, 0)}" fill="var(--l)"/><path d="${side(3, 2, 0)}" fill="var(--r)"/><path d="${hexPath(0.955)}" fill="var(--c)"/></g>`).join('')}
   <path d="${PLATE}" transform="translate(0 16)" fill="#0f0615" stroke="#0f0615" stroke-width="26" stroke-linejoin="round"/>

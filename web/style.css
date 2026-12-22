@@ -14,7 +14,7 @@ svg{display:block}
 
 #root{height:100%}
 main{display:contents}
-header{grid-area:head}#scores{grid-area:scores}#stage{grid-area:stage}#panel{grid-area:panel}#dash{grid-area:dash}
+.game header{grid-area:head}.game #scores{grid-area:scores}.game #stage{grid-area:stage}.game #panel{grid-area:panel}
 .game{height:100dvh;display:grid;grid-template:"head" auto "scores" auto "stage" minmax(190px,1fr) "panel" auto/minmax(0,1fr)}
 header{display:flex;align-items:center;gap:8px;padding:8px 16px 4px}
 h1{font-size:24px;flex:1}
@@ -211,20 +211,29 @@ kbd{display:inline-block;min-width:34px;text-align:center;font:500 14px Rubik,sa
  nav a{grid-auto-flow:column;align-items:center;gap:7px;font-size:15px;font-weight:500;padding:9px 13px;border-radius:10px}
  nav a:hover{background:var(--raise);color:var(--ink)}nav a[aria-current]{background:var(--raise)}
  nav svg{width:20px}
- .page.home{display:grid;grid-template:"head head head head" auto ". stage panel ." auto ". dash dash ." auto/minmax(24px,1fr) minmax(0,792px) clamp(310px,32vw,400px) minmax(24px,1fr);align-content:start}
- .page.home #stage{height:clamp(330px,min(62vh,42vw),540px);margin-block:12px 16px;align-self:center}
- .page.home #panel{padding:24px 0 24px 32px;justify-content:center}
+ /* Home is one grid of three columns: the board takes two, and everything below keeps to the same lines */
+ .home{--cols:minmax(0,1fr) minmax(0,1fr) max(310px,(100% - 28px)/3)}
+ .home main{display:grid;grid-template-columns:var(--cols);gap:14px;width:min(1192px,100% - 48px);margin-inline:auto;padding-block:24px}
+ .page.home #stage{grid-column:span 2;height:auto;min-height:clamp(330px,min(100dvh - 296px,46vw),600px);background:var(--plate);border-radius:16px;overflow:hidden}   /* 296px: the header, the guide for new players, and the gaps */
+ .page.home #panel{padding:20px;background:var(--plate);border-radius:16px}
  .page.home #panel>*{max-width:none}
- #dash{grid-template-columns:1fr 1fr;padding:0 0 28px}
+ .home h2{font-size:36px}
+ .home .go{min-height:66px;font-size:27px}
+ .home .seg,.home .go+.alt{margin-top:auto}    /* title at the top, code box at the bottom, buttons in between */
+ .home .join input{background:#0f0615}
+ #dash{grid-column:1/-1;grid-template-columns:var(--cols);grid-template-rows:auto 1fr;padding:0}
+ #dash>*{grid-column:span 2}
+ #dash .card,#dash .tiles div{padding:16px 20px}
+ #dash .recent{grid-area:1/3/span 2}
  #dash .card:not(.wide){grid-template-rows:auto 1fr}
- #dash .speeds{grid-auto-rows:1fr;gap:0}      /* rows level with the matches beside them */
- #dash .speeds li+li{border-top:1px solid var(--raise)}
- #dash .speeds li{padding:9px 0}
- #dash .tiles,#dash .wide{grid-column:1/-1}
- #dash .tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
- #dash .steps{grid-template-columns:repeat(3,1fr);gap:24px}
+ #dash .speeds{grid-auto-rows:1fr}
+ #dash .wide{grid-column:1/-1;background:none;padding:8px 0 0}
+ #dash .steps{grid-template-columns:var(--cols);gap:14px}
+ #dash .steps li{background:var(--plate);border-radius:16px;padding:16px 16px 16px 64px}
+ #dash .steps li::before{left:20px;top:50%;translate:0 -50%}
  .page:not(.home) #panel{padding:28px 24px 40px}
 }
+@media(min-width:1020px){#dash .tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}}
 @media(min-width:620px) and (min-aspect-ratio:1/1){
  .game{grid-template:"head head" auto "stage scores" auto "stage panel" minmax(0,1fr)/minmax(0,1fr) clamp(290px,36vw,400px)}
  .game header{background:var(--plate);padding-block:4px}

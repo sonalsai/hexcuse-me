@@ -41,7 +41,7 @@ export function createBoard3d(host: HTMLElement, lost: () => void): Board {
   const floor = add(new Mesh(new PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), new ShadowMaterial({ opacity: 0.38 })), false); floor.position.y = -19;
 
   const body = slab(corners(S * 0.955 - 2.4), 22, 2.4), hexes = add(new InstancedMesh(body, paint('#ffffff'), 37)), at = new Matrix4();
-  const chips = [[-254, -158, 1], [-226, -192, 0], [244, -172, 2], [250, 150, 0], [-254, 146, 3], [-226, 186, 2], [222, 194, 1]];
+  const chips = [[-254, -158, 1], [-226, -192, 0], [226, -192, 3], [254, -158, 2], [-254, 146, 3], [-226, 186, 2], [226, 186, 1], [254, 146, 0]];
   const loose = add(new InstancedMesh(body, paint('#ffffff'), chips.length));   // spare pieces lying next to the table
   chips.forEach(([x, z, p], i) => { loose.setMatrixAt(i, at.compose(new Vector3(x, -11.5, z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), i), new Vector3(0.3, 0.3, 0.3))); loose.setColorAt(i, new Color(COLORS[p])); });
 

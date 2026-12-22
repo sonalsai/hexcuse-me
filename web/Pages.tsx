@@ -63,8 +63,8 @@ function Results({ m }: M) {
   return <>
     <Tiles of={[['Matches', s.matches], ['Wins', s.wins, `${Math.round(s.wins / s.matches * 100)}%`], ['Best score', s.best], ['Duels won', s.won, `of ${s.won + s.lost}`]]} />
     <div className="card"><h3>Puzzle speed<small>Your average time</small></h3><Speeds of={s.speeds} none="Not solved yet" /></div>
-    <div className="card"><h3>Recent matches</h3><ul className="past">{m.past.slice(0, 5).map(p => <li key={p.at}>
-      <b className={p.place === 1 ? 'first' : ''}>{PLACES[p.place - 1]}</b><span>{p.score} {p.score === 1 ? 'point' : 'points'}<small>{p.friends ? 'With friends' : `${title(p.level)} computers`}</small></span><time dateTime={new Date(p.at).toISOString()}>{day.format(p.at)}</time></li>)}</ul></div>
+    <div className="card recent"><h3>Recent matches</h3><ul className="past">{m.past.slice(0, 5).map(p => <li key={p.at}>
+      <b className={p.place === 1 ? 'first' : ''}>{PLACES[p.place - 1]}</b><span>{p.score} {p.score === 1 ? 'point' : 'points'}<small>{p.friends ? 'With friends' : `${title(p.level)} level`}</small></span><time dateTime={new Date(p.at).toISOString()}>{day.format(p.at)}</time></li>)}</ul></div>
   </>;
 }
 
@@ -72,7 +72,7 @@ const Welcome = () => <div className="card wide"><h3>New here?</h3>
   <ol className="steps">
     <li><b>Pick</b>Choose a hex touching your land.</li>
     <li><b>Solve</b>Finish its quick picture puzzle to own it.</li>
-    <li><b>Defend</b>Win the duel when someone tries to steal it.</li>
+    <li><b>Defend</b>Win the duel when a rival attacks it.</li>
   </ol>
   <p className="soft">Your wins, best score and puzzle speeds show up here after your first match. <a href="#how">See the full rules</a></p>
 </div>;

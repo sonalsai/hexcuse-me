@@ -1,11 +1,10 @@
 // The screens around the match: the dashboard, how to play, and settings.
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { ROOM_CODE } from '../shared/net.ts';
+import { ROOM_CODE, newCode } from '../shared/net.ts';
 import { LEVELS, PUZZLES, RULES } from '../shared/rules.ts';
 import { summary } from './history.ts';
 import { Icon } from './icons.tsx';
 import type { Match, Page } from './match.ts';
-import { newCode } from './online.ts';
 import { soundOn } from './sound.ts';
 
 type M = { m: Match };
@@ -34,9 +33,10 @@ export function Home({ m }: M) {
   return <>
     <section id="panel" data-view="home" aria-label="Play">
       <h2>Own the most land in 3 minutes</h2>
+      <div className="quick"><button className="go" type="button" onClick={() => { location.hash = 'quick'; }}>Quick play</button><p className="soft">Match with whoever is online now</p></div>
       <Levels m={m} />
-      <button className="go" type="button" onClick={() => m.start()}>Start match</button>
-      <button className="alt" type="button" onClick={() => { location.hash = newCode(); }}>Play with friends</button>
+      <button className="alt" type="button" onClick={() => m.start()}>Play computers</button>
+      <button className="alt friends" type="button" onClick={() => { location.hash = newCode(); }}>Play with friends</button>
       <Join />
     </section>
     <section id="dash" aria-label="Your results">{m.past.length ? <Results m={m} /> : <Welcome />}</section>
@@ -64,7 +64,7 @@ function Results({ m }: M) {
     <Tiles of={[['Matches', s.matches], ['Wins', s.wins, `${Math.round(s.wins / s.matches * 100)}%`], ['Best score', s.best], ['Duels won', s.won, `of ${s.won + s.lost}`]]} />
     <div className="card"><h3>Puzzle speed<small>Your average time</small></h3><Speeds of={s.speeds} none="Not solved yet" /></div>
     <div className="card recent"><h3>Recent matches</h3><ul className="past">{m.past.slice(0, 5).map(p => <li key={p.at}>
-      <b className={p.place === 1 ? 'first' : ''}>{PLACES[p.place - 1]}</b><span>{p.score} {p.score === 1 ? 'point' : 'points'}<small>{p.friends ? 'With friends' : `${title(p.level)} level`}</small></span><time dateTime={new Date(p.at).toISOString()}>{day.format(p.at)}</time></li>)}</ul></div>
+      <b className={p.place === 1 ? 'first' : ''}>{PLACES[p.place - 1]}</b><span>{p.score} {p.score === 1 ? 'point' : 'points'}<small>{p.quick ? 'Quick play' : p.friends ? 'With friends' : `${title(p.level)} level`}</small></span><time dateTime={new Date(p.at).toISOString()}>{day.format(p.at)}</time></li>)}</ul></div>
   </>;
 }
 

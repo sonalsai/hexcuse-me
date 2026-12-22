@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hexcuse Me prototype</title>
+<meta name="claude:search" content="A playable prototype of a hex territory game. You race three computer players for three minutes: pick a hex next to your land, solve its quick picture puzzle, and own it. Includes stealing, live duels, cut-off land and a puzzle practice mode. Raised yellow, red, blue and green hex blocks on a dark plum table. Similar to territory .io games mixed with puzzle mini-games.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Rubik:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark;--ground:#2c1838;--plate:#1d0e27;--raise:#432a54;--ink:#f8efe3;--soft:#cdb9da;
+--p0:#ffcf33;--p1:#f0443e;--p2:#3d8bfd;--p3:#35c79a;--big:'Lilita One',Rubik,system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif;overflow-wrap:break-word}
+h1,h2,p,ol,ul{margin:0}
+h1,h2{font-family:var(--big);font-weight:400;line-height:1.05;text-wrap:balance}
+ol,ul{padding:0;list-style:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:focus-visible,input:focus-visible+span{outline:3px solid #fff;outline-offset:2px}
+svg{display:block}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+#app{height:100%;display:grid;grid-template:auto auto minmax(190px,1fr) auto/minmax(0,1fr)}
+header{display:flex;align-items:center;gap:8px;padding:8px 16px 4px}
+h1{font-size:24px;flex:1}
+h1 small{font:400 13px Rubik,sans-serif;color:var(--soft);margin-left:6px}
+#clock{font:400 32px/1 var(--big);font-variant-numeric:tabular-nums}
+#clock.end{color:var(--p1)}
+.tool{background:none;width:44px;height:44px;display:grid;place-items:center;border-radius:10px}
+.tool:hover{background:var(--raise)}
+.tool svg{width:24px}
+#scores{padding:0 16px}
+#scores ol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#scores li{display:flex;align-items:baseline;gap:7px;color:var(--c);font-size:14px;font-weight:500}
+#scores b{font:400 24px/1.1 var(--big)}
+#share{display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:4px;background:var(--plate)}
+#share i{background:var(--c);flex:1 1 0}
+.p0{--c:var(--p0);--l:#a87a08;--r:#d9a51a}.p1{--c:var(--p1);--l:#8f1a23;--r:#be2c30}
+.p2{--c:var(--p2);--l:#1c479a;--r:#2a66c9}.p3{--c:var(--p3);--l:#146b50;--r:#239a75}
+.free{--c:#63487a;--l:#3b274b;--r:#4b335d}
+
+#stage{position:relative;min-height:0}
+#board{width:100%;height:100%}
+.tile .top{fill:var(--c)}.tile .l{fill:var(--l)}.tile .r{fill:var(--r)}
+.tile .ico{fill:none;stroke:#1d0e27;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;opacity:.72}
+.tile.free .ico{stroke:#e9daf4;opacity:.6}
+.tile text{font:700 17px Rubik,sans-serif;text-anchor:middle;fill:#1d0e27}
+.tile .edge{fill:none;stroke:none;stroke-width:3.5;stroke-linejoin:round}
+.tile .crackline{fill:none;stroke:#1d0e27;stroke-width:2.6;opacity:.8;stroke-linejoin:round;display:none}
+.tile.bridge .crackline{display:block}
+.tile.can{cursor:pointer}.tile.can .edge{stroke:#fff}.tile.can.free{--c:#8c69a9;--r:#6d4f86;--l:#563b6c}.tile.can .ico{opacity:1}
+.tile.can:hover .top{fill:color-mix(in srgb,var(--c) 75%,#fff)}
+.tile.shield .edge{stroke:#fff;stroke-dasharray:3 7;stroke-linecap:round}
+.tile.dark .top{fill:color-mix(in srgb,var(--c) 34%,#1d0e27)}.tile.dark .l,.tile.dark .r{fill:#160a1e}
+.tile.dark .ico{stroke:var(--c);opacity:.6}.tile.dark text{fill:#fff}
+.tile.mine .edge{stroke:var(--p0);stroke-width:7}
+.tile.hit{cursor:pointer}.tile.hit .edge{stroke:#fff;stroke-width:8}
+.tile:focus{outline:none}.tile:focus-visible .edge{stroke:#fff;stroke-width:8}
+.dot{fill:var(--c);stroke:#1d0e27;stroke-width:2.5}
+@media(prefers-reduced-motion:no-preference){
+ .tile.hit .edge{animation:beat .8s infinite alternate ease-in-out}.busy .dots{animation:bob .5s infinite alternate ease-in-out}
+ .shake{animation:shake .3s}.pop{animation:pop .22s}
+}
+@keyframes beat{to{opacity:.45}}
+@keyframes bob{to{transform:translateY(-5px)}}
+@keyframes shake{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+@keyframes pop{from{transform:scale(.92)}}
+#defend{position:absolute;left:50%;bottom:6px;translate:-50%;width:min(340px,calc(100% - 32px));min-height:56px;padding:8px 14px;border-radius:14px;background:#fff;color:#1d0e27;font-weight:700;overflow:hidden;box-shadow:0 5px 0 #0c0411}
+#defend i{position:absolute;inset:auto 0 0;height:7px;background:var(--p1);transform-origin:left}
+
+#panel{background:var(--plate);padding:12px 16px 14px;height:clamp(268px,43vh,350px);overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+#panel[data-view=menu],#panel[data-view=end]{height:auto;max-height:62vh}
+#panel>*{width:100%;max-width:460px;margin-inline:auto;flex:none}
+h2{font-size:24px}
+.soft{color:var(--soft)}
+.rules li{padding:3px 0 3px 26px;position:relative;font-size:15px}
+.rules li::before{content:"";position:absolute;left:0;top:8px;width:14px;height:14px;background:var(--p0);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1}
+.seg{border:0;padding:0;margin:0}
+.seg legend{padding:0 0 4px;font-size:14px;color:var(--soft)}
+.seg input{position:absolute;opacity:0}
+.seg span{display:grid;place-items:center;min-height:44px;border-radius:10px;background:var(--raise);cursor:pointer;font-weight:500}
+.seg input:checked+span{background:var(--ink);color:var(--plate)}
+.go,.alt{min-height:50px;border-radius:12px;padding:8px 16px;font-weight:700}
+.go{background:var(--p0);color:#1d0e27;font:400 21px/1 var(--big);box-shadow:0 4px 0 #a87a08}
+.go:active{translate:0 3px;box-shadow:0 1px 0 #a87a08}
+.alt{background:var(--raise)}.alt:hover,.seg span:hover{filter:brightness(1.12)}
+.key{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:4px 14px;font-size:14px}
+.key li{display:flex;gap:10px;align-items:center}
+.i{width:28px;height:28px;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.head{display:flex;align-items:center;gap:10px}
+.head div{flex:1;line-height:1.2}.head b{display:block;font-size:18px}.head .i{width:32px;height:32px}
+.head .alt{min-height:44px;padding:4px 14px;flex:none}
+.time{height:10px;border-radius:5px;background:var(--raise);overflow:hidden}
+.time i{display:block;height:100%;background:var(--p0);transform-origin:left}
+.time.low i{background:var(--p1)}
+.rivals{display:flex;gap:14px;font-size:14px;font-weight:500;min-height:0}
+.rivals li{flex:1;color:var(--c);display:flex;gap:8px;align-items:center}
+.rivals span{flex:1;height:8px;border-radius:4px;background:var(--raise);overflow:hidden}
+.rivals i{display:block;height:100%;background:var(--c)}
+.wait{text-align:center;padding:22px 0;font-size:18px}
+
+.puz{display:grid;gap:8px;justify-content:center;transition:opacity .15s}
+.puz[inert]{opacity:.35}
+.puz button{background:var(--raise);border-radius:12px;display:grid;place-items:center;padding:0;width:100%;height:100%}
+.puz button:hover{background:#573a6c}
+.puz .on{background:var(--p0)!important;color:#1d0e27}
+.puz .bad{background:var(--p1)!important}
+.puz svg{width:72%;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.odd{grid:repeat(2,58px)/repeat(6,minmax(0,62px))}
+.sum{grid:auto repeat(2,64px)/repeat(3,72px)}
+.sum p{grid-column:1/-1;text-align:center;font:400 38px/1 var(--big);color:var(--p0)}
+.order,.echo{grid:repeat(2,82px)/repeat(3,minmax(0,90px));gap:12px}
+.order svg,.sum svg{fill:currentColor;stroke:none}
+.order button:nth-child(odd){translate:0 5px}.order button:nth-child(3n+2){translate:5px -4px}
+.order .on{opacity:.45}
+.echo button{background:none!important}
+.echo svg{width:100%;height:100%;fill:var(--raise);stroke:#7d5a97;stroke-width:3}
+.echo button:hover svg{fill:#573a6c}
+.echo .on,.echo .bad{background:none!important}.echo .on svg{fill:var(--p0)!important}.echo .bad svg{fill:var(--p1)!important}
+.pipe{grid:repeat(3,58px)/22px repeat(3,58px) 22px;gap:4px}
+.pipe button{border-radius:8px}.pipe svg{width:100%;stroke-width:9;stroke-linecap:butt;transition:rotate .1s;stroke:#a88cc0}
+.pipe .lit svg{stroke:var(--p0)}
+.pipe u{align-self:center;height:16px;border-radius:4px;background:var(--p0)}
+.pipe s{border-radius:8px;background:#271533}
+.bars{display:grid;gap:6px}
+.bars li{display:grid;grid-template-columns:64px minmax(0,1fr) 30px;gap:8px;align-items:center;font-weight:500}
+.bars i{display:block;height:20px;border-radius:5px;background:var(--c)}
+.bars b{font:400 21px/1 var(--big);text-align:right}
+@media(min-width:620px) and (min-aspect-ratio:1/1){
+ #app{grid-template:auto auto minmax(0,1fr)/minmax(0,1fr) clamp(290px,36vw,400px)}
+ header{grid-column:1/-1;background:var(--plate);padding-block:4px}
+ #stage{grid-row:2/4}
+ #scores{background:var(--plate);padding-top:12px}
+ #scores li{flex-direction:column;gap:0}
+ #panel,#panel[data-view]{height:auto;max-height:none;gap:14px;padding-top:18px}
+ .odd{grid:repeat(3,70px)/repeat(4,minmax(0,70px))}
+ .key{grid-template-columns:1fr;gap:10px}
+}
+@media(max-width:619px) and (max-height:740px){
+ #panel{height:292px;padding-block:8px;gap:8px}
+ .sum{grid-template-rows:auto repeat(2,52px)}.sum p{font-size:30px}
+ .order,.echo{grid-template-rows:repeat(2,70px);gap:8px}
+ .pipe{grid:repeat(3,46px)/22px repeat(3,46px) 22px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Hexcuse Me <small>prototype</small></h1>
+    <span id="clock" role="timer" aria-label="Time left">3:00</span>
+    <button class="tool" id="sound" aria-label="Sound"></button>
+    <button class="tool" id="pause" aria-label="Pause" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+  </header>
+  <section id="scores" aria-label="Scores"><ol></ol><div id="share" aria-hidden="true"></div></section>
+  <main id="stage">
+    <svg id="board" viewBox="-262 -200 524 392" role="group" aria-label="Board of 37 hexes"></svg>
+    <button id="defend" hidden></button>
+  </main>
+  <section id="panel" aria-label="Controls"></section>
+</div>
+<p class="sr" id="say" role="status"></p>
+<script src="rules.js"></script>
+<script>
+{
+const { RULES, PUZZLES, Game, flow, rngFrom } = Rules;
+const $ = s => document.querySelector(s), ME = 0;
+const board = $('#board'), panel = $('#panel'), defendBtn = $('#defend');
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+const store = { get(k, d) { try { return localStorage.getItem('hexcuse-' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('hexcuse-' + k, v); } catch {} } };
+const html = (tag, cls, inner = '') => { const e = document.createElement(tag); if (cls) e.className = cls; e.innerHTML = inner; return e; };
+
+const ICONS = [
+  'M4 19V6h6M4 12h4M20 19V6h-6M20 12h-4',
+  'M5 5h14v14H5zM9 9h.01M12 12h.01M15 15h.01',
+  'M5 18v-2M12 18v-6M19 18V7',
+  'M12 12h.01M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13',
+  'M3 9h7a5 5 0 0 1 5 5v7M3 5v8M11 21h8',
+];
+const icon = t => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[t]}"/></svg>`;
+
+/* ---------- sound ---------- */
+let audio, soundOn = store.get('sound', '1') === '1';
+const beep = (...notes) => {
+  if (!soundOn || !audio) return;
+  notes.forEach((f, i) => {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .08;
+    o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .16);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .17);
+  });
+};
+const drawSound = () => {
+  $('#sound').innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path fill="currentColor" d="M4 9h4l5-4v14l-5-4H4z"/><path d="${soundOn ? 'M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11' : 'M17 9l5 6M22 9l-5 6'}"/></svg>`;
+  $('#sound').setAttribute('aria-pressed', soundOn);
+};
+$('#sound').onclick = () => { soundOn = !soundOn; store.set('sound', soundOn ? 1 : 0); drawSound(); };
+drawSound();
+addEventListener('pointerdown', () => { try { audio ??= new AudioContext(); } catch {} }, { once: true });
+
+/* ---------- board ---------- */
+const S = 40, W = S * Math.sqrt(3), K = .78, DEEP = 9;
+const corner = (n, k = .955) => [[0, -S], [W / 2, -S / 2], [W / 2, S / 2], [0, S], [-W / 2, S / 2], [-W / 2, -S / 2]][n].map((v, i) => +(v * k * (i ? K : 1)).toFixed(1));
+const hexPath = k => 'M' + [0, 1, 2, 3, 4, 5].map(n => corner(n, k).join(' ')).join('L') + 'Z';
+const side = (a, b, h) => { const [x, y] = corner(a), [u, v] = corner(b); return `M${x} ${y - h}L${u} ${v - h}V${v + DEEP}L${x} ${y + DEEP}Z`; };
+const STAR = 'M0-17L5-6 17-5 8 3 11 15 0 9-11 15-8 3-17-5-5-6Z', GEM = 'M0-29L9-20 0-9-9-20Z';
+const place = x => [W * (x.q + x.r / 2), 1.5 * S * x.r * K];
+const plate = 'M-240 0L-124-146H124L240 0 124 146H-124Z';
+let els;
+
+function buildBoard() {
+  const chips = [[-236, -160, 1], [-206, -176, 0], [226, -168, 2], [240, 142, 0], [-240, 138, 3], [-214, 160, 2], [212, 164, 1]];
+  board.innerHTML = `<g aria-hidden="true">${chips.map(([x, y, p]) => `<g class="p${p}" transform="translate(${x} ${y}) scale(.3)"><path d="${side(4, 3, 0)}" fill="var(--l)"/><path d="${side(3, 2, 0)}" fill="var(--r)"/><path d="${hexPath(.955)}" fill="var(--c)"/></g>`).join('')}
+    <path d="${plate}" transform="translate(0 16)" fill="#0f0615" stroke="#0f0615" stroke-width="26" stroke-linejoin="round"/>
+    <path d="${plate}" transform="translate(0 4)" fill="#1d0e27" stroke="#1d0e27" stroke-width="26" stroke-linejoin="round"/></g>`
+    + [...G.tiles.values()].map(x => `<g class="tile" data-k="${x.key}" role="button" transform="translate(${place(x).map(v => v.toFixed(1)).join(' ')})">
+      <path class="l"/><path class="r"/><g class="lift"><path class="top" d="${hexPath(.955)}"/><path class="crackline" d="M15-24L23-14 18-5 27 3 21 11 25 17"/>
+      ${x.base ? `<path d="${STAR}" transform="scale(1 .82)" fill="#1d0e27"/>` : `<g class="kind"><path class="ico" transform="${x.diamond ? 'translate(0 9) scale(1 .85)' : 'scale(1.35 1.12)'} translate(-12 -12)" d="${ICONS[x.type]}"/></g>`}
+      ${x.diamond ? `<path d="${GEM}" transform="translate(0 -1) scale(.8)" fill="#fff" stroke="#1d0e27" stroke-width="2"/>` : ''}
+      <text y="12"></text><path class="edge" d="${hexPath(.88)}"/><g class="dots"></g></g></g>`).join('');
+  els = new Map([...board.querySelectorAll('.tile')].map(g => [g.dataset.k, {
+    g, l: g.querySelector('.l'), r: g.querySelector('.r'), lift: g.querySelector('.lift'), kind: g.querySelector('.kind'), text: g.querySelector('text'), dots: g.querySelector('.dots'), h: 0, drawn: -1, cls: '', lab: '', tx: '', d: '' }]));
+}
+
+function drawBoard(dt) {
+  const live = mode === 'play', me = G.players[ME], calls = live ? G.calls(ME) : [];
+  for (const x of G.tiles.values()) {
+    const e = els.get(x.key), c = G.contests.get(x.key), can = live && !me.in?.duel && G.canPick(ME, x), hit = calls.some(k => k.tile === x);
+    const goal = x.base ? 19 : x.owner === null ? 2 : !x.live ? 1 : 6 + 14 * (1 - Math.min(1, (G.t - x.since) / RULES.loosen));
+    e.h += (goal - e.h) * (calm.matches ? 1 : Math.min(1, dt * 9));
+    if (Math.abs(e.h - e.drawn) > .15) {
+      e.drawn = e.h; e.l.setAttribute('d', side(4, 3, e.h)); e.r.setAttribute('d', side(3, 2, e.h)); e.lift.setAttribute('transform', `translate(0 ${-e.h.toFixed(1)})`);
+    }
+    const cls = ['tile', x.owner === null ? 'free' : 'p' + x.owner, can && 'can', hit && 'hit', !x.live && 'dark', x.bridge && 'bridge', x.owner !== null && !x.base && x.shield > G.t && 'shield', c && 'busy', live && me.in?.tile === x && 'mine'].filter(Boolean).join(' ');
+    if (cls !== e.cls) { e.cls = cls; e.g.setAttribute('class', cls); e.g.setAttribute('tabindex', can || hit ? 0 : -1); }
+    const secs = can && x.owner !== null ? Math.round(G.lock(x)) + 's' : '';
+    if (secs !== e.tx) { e.tx = secs; e.text.textContent = secs; e.kind?.setAttribute('transform', secs ? 'translate(0 -13) scale(.72)' : ''); }
+    const dots = c ? [...c.who.keys()].join('') : '';
+    if (dots !== e.d) { e.d = dots; e.dots.innerHTML = [...dots].map((p, i) => `<circle class="dot p${p}" r="8" cx="${(i - (dots.length - 1) / 2) * 19}" cy="-25"/>`).join(''); }
+    const lab = (x.base ? 'Star base' : PUZZLES[x.type].name) + (x.diamond ? ', diamond worth 3' : '') + (x.owner === null ? ', empty' : x.owner === ME ? ', yours' : ', held by ' + G.players[x.owner].name) + (hit ? ', under attack, press to defend' : secs ? `, ${secs} to steal` : '');
+    if (lab !== e.lab) { e.lab = lab; e.g.setAttribute('aria-label', lab); }
+  }
+}
+const ripple = x => {
+  if (calm.matches) return;
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', hexPath(1)); p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#fff'); p.setAttribute('stroke-width', 4);
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'), [a, b] = place(x); g.setAttribute('transform', `translate(${a} ${b - 14})`); g.style.pointerEvents = 'none'; g.append(p); board.append(g);
+  p.animate([{ transform: 'scale(.9)', opacity: 1 }, { transform: 'scale(1.7)', opacity: 0 }], { duration: 480, easing: 'ease-out' }).onfinish = () => g.remove();
+};
+
+/* ---------- puzzles on screen ----------
+   mount(kind, puzzle, submit) returns the element. submit(answer) says 'ok', 'part', 'no' or 'wait'. */
+const SHAPES = ['M8 20V4h9M8 11h6', 'M8 4h8v10a5 5 0 0 1-9 2', 'M6 5v9h12M13 9v11', 'M6 5h11L7 19h11', 'M8 20V4h5a4.5 4.5 0 0 1 0 9H8'];
+const PIPS = [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8], [0, 2, 3, 4, 5, 6, 8], [0, 1, 2, 3, 5, 6, 7, 8], [0, 1, 2, 3, 4, 5, 6, 7, 8]];
+const pips = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${PIPS[n - 1].map(i => `<circle cx="${4.5 + i % 3 * 7.5}" cy="${4.5 + (i / 3 | 0) * 7.5}" r="2.7"/>`).join('')}</svg>`;
+const HEXSVG = '<svg viewBox="0 0 100 92" aria-hidden="true"><path d="M27 5H73L96 46 73 87H27L4 46Z"/></svg>';
+
+function mount(kind, p, submit) {
+  const box = html('div', 'puz ' + ['odd', 'sum', 'order', 'echo', 'pipe'][kind]);
+  const btn = (inner, label, tap) => { const b = html('button', '', inner); b.type = 'button'; b.setAttribute('aria-label', label); b.onclick = () => tap(b); return b; };
+  const mark = (b, c, ms = 350) => { b.classList.add(c); setTimeout(() => b.classList.remove(c), ms); };
+  const got = [];
+  if (kind === 0) p.tilt.forEach((d, i) => box.append(btn(`<svg viewBox="0 0 24 24" aria-hidden="true"><path transform="rotate(${d} 12 12)${i === p.odd ? ' translate(24 0) scale(-1 1)' : ''}" d="${SHAPES[p.shape]}"/></svg>`, 'Shape ' + (i + 1), b => {
+    const v = submit(i); if (v === 'ok') b.classList.add('on'); if (v === 'no') { b.classList.add('bad'); b.disabled = true; }
+  })));
+  if (kind === 1) {
+    box.append(html('p', '', `<span class="sr">Make </span>${p.sum}`));
+    p.dice.forEach((n, i) => box.append(btn(pips(n), 'Die ' + n, b => {
+      const at = got.indexOf(i); if (at >= 0) got.splice(at, 1); else got.push(i);
+      const v = submit([...got]);
+      if (v === 'wait') { got.pop(); return; }
+      box.querySelectorAll('button').forEach((o, j) => o.classList.toggle('on', got.includes(j)));
+      if (v === 'no') { box.querySelectorAll('.on').forEach(o => { o.classList.remove('on'); mark(o, 'bad', 600); }); got.length = 0; }
+    })));
+  }
+  if (kind === 2) p.dots.forEach((n, i) => box.append(btn(pips(n), n + ' dots', b => {
+    const v = submit([...got, i]); if (v === 'no') mark(b, 'bad', 600); if (v === 'part' || v === 'ok') { got.push(i); b.classList.add('on'); b.disabled = true; }
+  })));
+  if (kind === 3) {
+    const show = () => { box.dataset.show = 1; p.seq.forEach((n, i) => setTimeout(() => mark(box.children[n], 'on', 330), 250 + i * 460)); setTimeout(() => { delete box.dataset.show; }, 250 + p.seq.length * 460 - 100); };
+    for (let i = 0; i < 6; i++) box.append(btn(HEXSVG, 'Pad ' + (i + 1), b => {
+      if (box.dataset.show) return;
+      const v = submit([...got, i]);
+      if (v === 'no') { mark(b, 'bad', 500); got.length = 0; box.dataset.show = 1; setTimeout(show, 500); }
+      if (v === 'part' || v === 'ok') { got.push(i); mark(b, 'on', 200); beep(300 + i * 70); }
+    }));
+    show();
+  }
+  if (kind === 4) {
+    const turns = p.cells.map(c => c.turn), at = (n, r, c) => { n.style.gridArea = `${r + 1}/${c + 2}`; return n; };
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) if (!p.cells.some(k => k.y === r && k.x === c)) box.append(at(html('s'), r, c));
+    box.append(at(html('u'), p.from, -1), at(html('u'), p.to, 3));
+    const lit = () => { const f = flow(p, turns.map(t => t % 4)); bs.forEach((b, i) => b.classList.toggle('lit', f.lit.includes(i))); };
+    const bs = p.cells.map((k, i) => { const b = btn(`<svg viewBox="0 0 40 40" aria-hidden="true" style="rotate:${k.turn * 90}deg"><path d="${k.bend ? 'M20 0V12A8 8 0 0 0 28 20H40' : 'M20 0V40'}"/></svg>`, 'Pipe ' + (i + 1), () => {
+      turns[i]++; b.firstChild.style.rotate = turns[i] * 90 + 'deg'; if (submit(turns.map(t => t % 4)) !== 'wait') lit(); });
+      box.append(at(b, k.y, k.x)); return b; });
+    lit();
+  }
+  return box;
+}
+
+/* ---------- panel ---------- */
+let G, mode = 'menu', paused = false, level = store.get('level', 'easy'), shown = '', last = 'Take the hexes with a white edge.', puz = null, bits = {}, times;
+const say = t => { $('#say').textContent = t; };
+const who = i => i === ME ? 'You' : G.players[i].name;
+const setPanel = (view, ...nodes) => { panel.dataset.view = view; panel.replaceChildren(...nodes); panel.scrollTop = 0; puz = null; bits = {}; };
+const button = (cls, text, on) => { const b = html('button', cls, text); b.type = 'button'; b.onclick = on; return b; };
+
+function menu() {
+  mode = 'menu'; G = new Game({ human: -1, level: 'normal' }); buildBoard(); $('#pause').hidden = true;
+  const seg = html('fieldset', 'seg', `<legend>Computer players</legend><div class="row">${['easy', 'normal', 'hard'].map(l => `<label><input type="radio" name="level" id="level-${l}" value="${l}" ${l === level ? 'checked' : ''}><span>${l[0].toUpperCase() + l.slice(1)}</span></label>`).join('')}</div>`);
+  seg.onchange = e => { level = e.target.value; store.set('level', level); };
+  const row = html('div', 'row'); row.append(button('go', 'Start match', start), button('alt', 'Practise puzzles', () => practice(0)));
+  setPanel('menu', html('h2', '', 'Own the most land in 3 minutes'), html('ul', 'rules', [
+    'Pick a hex touching your land and solve its puzzle to own it.',
+    'Two players on one hex get the same puzzle. First to solve it wins.',
+    'Taller hexes are harder to steal. They sink over time.',
+    'Land cut off from your star goes dark and scores nothing. Cracked hexes are the weak links.'].map(t => `<li>${t}</li>`).join('')), seg, row);
+}
+function start() {
+  mode = 'play'; paused = false; shown = ''; last = 'Pick a hex with a white edge.'; times = PUZZLES.map(() => []);
+  G = new Game({ level }); buildBoard(); $('#pause').hidden = false; beep(440, 660);
+}
+function practice(kind) {
+  mode = 'practice'; const rng = rngFrom(Date.now()), log = [];
+  const tabs = html('div', 'row'); PUZZLES.forEach((z, i) => { const b = button('alt', icon(i), () => practice(i)); b.setAttribute('aria-label', z.name); b.style.cssText = 'display:grid;place-items:center;padding:4px' + (i === kind ? ';background:var(--ink);color:var(--plate)' : ''); if (i === kind) b.setAttribute('aria-current', 'true'); tabs.append(b); });
+  const head = html('div', 'head', `<div><b>${PUZZLES[kind].name}</b><span class="soft">${PUZZLES[kind].how}</span></div>`); head.append(button('alt', 'Back', menu));
+  const stat = html('p', 'soft', 'The target is about 5 seconds.'), hold = html('div');
+  setPanel('practice', head, tabs, hold, stat);
+  const next = () => {
+    if (!hold.isConnected) return;
+    const p = PUZZLES[kind].gen(rng), t0 = performance.now(); let frozen = 0, done = false;
+    const box = mount(kind, p, a => {
+      if (done || performance.now() < frozen) return 'wait';
+      const v = PUZZLES[kind].judge(p, a);
+      if (v === 'no') { frozen = performance.now() + RULES.freeze * 1000; box.inert = true; beep(160); setTimeout(() => { box.inert = false; }, RULES.freeze * 1000); }
+      if (v === 'ok') { done = true; log.push((performance.now() - t0) / 1000); beep(520, 780); stat.textContent = `${log.at(-1).toFixed(1)}s. Average ${(log.reduce((s, x) => s + x, 0) / log.length).toFixed(1)}s over ${log.length}.`; setTimeout(next, 650); }
+      return v;
+    });
+    hold.replaceChildren(box);
+  };
+  next();
+}
+function finish() {
+  mode = 'end'; $('#pause').hidden = true;
+  const rank = G.ranking(), me = G.players[ME], top = rank[0].score, pos = rank.filter(p => p.score > me.score).length, tie = rank.filter(p => p.score === me.score).length > 1;
+  const title = pos ? `${rank[0].name} wins. You came ${['', 'second', 'third', 'fourth'][pos]}.` : tie ? 'A tie for first place' : 'You win!';
+  const rows = times.map((t, i) => t.length ? `<li>${icon(i)}<span>${PUZZLES[i].name}: ${(t.reduce((s, x) => s + x, 0) / t.length).toFixed(1)}s average, ${t.length} solved</span></li>` : '').join('');
+  const row = html('div', 'row'); row.append(button('go', 'Play again', start), button('alt', 'Menu', menu));
+  setPanel('end', html('h2', '', title), html('ul', 'bars', rank.map(p => `<li class="p${p.i}">${p.name}<span><i style="width:${p.score / top * 100}%"></i></span><b>${p.score}</b></li>`).join('')),
+    html('p', 'soft', `You took ${me.took} hexes. Duels: ${me.duels[0]} won, ${me.duels[1]} lost.`), row, html('ul', 'key', rows));
+  say(title); beep(...(pos ? [330, 262] : [523, 659, 784]));
+}
+
+function drawPanel() {
+  const me = G.players[ME], c = me.in, e = c?.who.get(ME), late = me.late;
+  const key = c ? c.id + (G.t < e.start ? 'call' : 'go') : late ? late.id + 'go' : 'idle';
+  if (key !== shown) {
+    shown = key;
+    if (key === 'idle') setPanel('idle', bits.note = html('h2', '', last), html('ul', 'key', PUZZLES.map((z, i) => `<li>${icon(i)}<span><b>${z.name}.</b> <span class="soft">${z.how}</span></span></li>`).join('')));
+    else if (c) {
+      const others = [...c.who.keys()].filter(j => j !== ME), z = PUZZLES[c.type], rival = others.map(who).join(' and ');
+      const line = c.duel ? `Duel with ${rival}` : c.owner === null ? (rival ? `Race with ${rival}` : z.how) : `Steal from ${who(c.owner)}`;
+      const head = html('div', 'head', `${icon(c.type)}<div><b>${z.name}</b><span class="soft"></span></div>`); head.append(button('alt', 'Leave', () => { G.leave(ME); last = 'Pick another hex.'; }));
+      const time = html('div', 'time', '<i></i>'), riv = html('ul', 'rivals');
+      let body;
+      if (key.endsWith('call')) body = html('p', 'wait', c.duel ? 'Get ready' : `${who(c.owner)} can still defend`);
+      else {
+        const id = c.id, type = c.type, began = G.t;
+        body = mount(type, c.puzzle, a => {
+          if (paused || (G.players[ME].in?.id !== id && G.players[ME].late?.id !== id)) return 'wait';
+          const v = G.answer(ME, a);
+          if (v === 'ok') { times[type].push(G.t - began); last = `Got it in ${(G.t - began).toFixed(1)}s.`; }
+          if (v === 'no') { beep(160); if (!calm.matches) { body.classList.add('shake'); setTimeout(() => body.classList.remove('shake'), 300); } }
+          return v;
+        });
+        body.classList.add('pop');
+      }
+      setPanel('puzzle', head, time, riv, body);
+      if (key.endsWith('go')) puz = body;
+      bits = { line: head.querySelector('span'), time, bar: time.firstChild, riv, text: line, leave: head.lastChild };
+      bits.line.textContent = line;
+    }
+  }
+  if (bits.note && bits.note.textContent !== last) bits.note.textContent = last;
+  if (!bits.bar) return;
+  if (puz) puz.inert = G.t < me.frozen || paused;
+  if (c) {
+    const left = Math.max(0, G.t < e.start ? 1 : (e.end - G.t) / (e.end - e.start));
+    bits.bar.style.transform = `scaleX(${left})`; bits.time.classList.toggle('low', left < .3);
+    const others = [...c.who].filter(([j]) => j !== ME);
+    if (!c.duel && c.owner === null && others.length) bits.line.textContent = 'Race with ' + others.map(([j]) => who(j)).join(' and ');
+    const sig = others.map(([j]) => j).join();
+    if (bits.sig !== sig) { bits.sig = sig; bits.riv.innerHTML = others.map(([j]) => `<li class="p${j}">${who(j)}<span><i></i></span></li>`).join(''); }
+    others.forEach(([, o], n) => { bits.riv.children[n].querySelector('i').style.width = Math.max(0, Math.min(5, Math.floor((G.t - o.start) / (o.doneAt - o.start) * 5))) * 20 + '%'; });
+  } else if (late) {
+    bits.line.textContent = `${who(late.by)} got it. Finish anyway for a bonus.`; bits.leave.hidden = true; bits.riv.replaceChildren();
+    bits.bar.style.transform = `scaleX(${Math.max(0, (late.until - G.t) / RULES.late)})`; bits.time.classList.add('low');
+  }
+}
+
+/* ---------- events, input, loop ---------- */
+const HEAR = {
+  take: e => {
+    ripple(e.tile);
+    if (e.by === ME) { beep(520, 780); if (e.cut) last += ` That cut off ${e.cut} more.`; if (e.duel) last = 'Duel won. ' + last; say(last); }
+    else if (e.from === ME) { last = `${who(e.by)} took your hex` + (e.cut ? ` and cut off ${e.cut} more.` : '.'); beep(300, 200); say(last); }
+    else if (G.players[ME].late?.by === e.by && G.players[ME].late.until === e.t + RULES.late) { last = `${who(e.by)} got there first.`; beep(260); }
+  },
+  held: e => { ripple(e.tile); if (e.by === ME) { last = 'Defended. ' + last; beep(520, 660, 880); say(last); } else if (G.players[ME].late?.by === e.by) { last = `${who(e.by)} defended it.`; beep(260); } },
+  attack: e => { if (e.on === ME && G.calls(ME).length) { beep(700, 700); say(`${who(e.by)} is after your ${PUZZLES[e.tile.type].name} hex. Press D to defend.`); } },
+  bonus: e => { if (e.by === ME) { last = `Bonus: ${RULES.bonus} extra seconds on your next steal.`; beep(520, 620); } },
+  slow: e => { if (e.by === ME) { last = 'Out of time.'; beep(200); } },
+};
+const callNow = () => mode === 'play' && !paused ? G.calls(ME)[0] : null;
+const defend = c => { if (c && G.defend(ME, c)) beep(440, 550); };
+function act(key) {
+  if (mode !== 'play' || paused) return;
+  const c = G.contests.get(key);
+  if (c && G.calls(ME).includes(c)) return defend(c);
+  const me = G.players[ME], x = G.tiles.get(key);
+  if (me.in?.tile === x || me.in?.duel || !G.canPick(ME, x)) return;
+  G.leave(ME); if (G.pick(ME, key)) beep(380);
+}
+board.onclick = e => { const g = e.target.closest('.tile'); if (g) act(g.dataset.k); };
+board.onkeydown = e => { const g = e.target.closest('.tile'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act(g.dataset.k); } };
+defendBtn.onclick = () => defend(callNow());
+addEventListener('keydown', e => {
+  if (e.key.toLowerCase() === 'd' && !e.metaKey && !e.ctrlKey) defend(callNow());
+  if (e.key === 'Escape' && mode === 'play' && G.players[ME].in) { G.leave(ME); last = 'Pick another hex.'; }
+});
+const setPause = v => {
+  if (mode !== 'play' || paused === v) return;
+  paused = v; shown = '';
+  if (v) { const row = html('div', 'row'); row.append(button('go', 'Resume', () => setPause(false)), button('alt', 'Quit to menu', menu)); if (G.players[ME].in) { G.leave(ME); last = 'Pick a hex to carry on.'; } setPanel('pause', html('h2', '', 'Paused'), row); }
+};
+$('#pause').onclick = () => setPause(!paused);
+document.addEventListener('visibilitychange', () => { if (document.hidden) setPause(true); });
+
+$('#scores ol').innerHTML = [0, 1, 2, 3].map(i => `<li class="p${i}"><span></span><b>1</b></li>`).join('');
+$('#share').innerHTML = [0, 1, 2, 3].map(i => `<i class="p${i}"></i>`).join('');
+const rowsEl = [...$('#scores ol').children], shareEl = [...$('#share').children];
+let before = performance.now(), sig = '';
+function step(dt) {
+  if (!paused && !(mode === 'menu' && calm.matches)) G.tick(dt);
+  for (const e of G.events.splice(0)) if (mode === 'play') HEAR[e.type]?.(e);
+  if (G.over) { if (mode === 'play') finish(); else if (mode !== 'end') { G = new Game({ human: -1, level: 'normal' }); buildBoard(); } }
+  drawBoard(dt);
+  if (mode === 'play' && !paused) drawPanel();
+  const c = callNow(); defendBtn.hidden = !c;
+  if (c) { const t = `Defend from ${who([...c.who.keys()][0])}`; if (defendBtn.dataset.t !== t) { defendBtn.dataset.t = t; defendBtn.innerHTML = `${t}<i></i>`; } defendBtn.lastChild.style.transform = `scaleX(${(c.callEnd - G.t) / RULES.call})`; }
+  const left = Math.ceil(RULES.seconds - G.t), s = left + G.players.map(p => p.score).join() + mode;
+  if (s !== sig) {
+    sig = s; $('#clock').textContent = `${left / 60 | 0}:${String(left % 60).padStart(2, '0')}`; $('#clock').className = left <= 10 && mode === 'play' ? 'end' : ''; $('#clock').style.visibility = mode === 'menu' || mode === 'practice' ? 'hidden' : '';
+    G.players.forEach((p, i) => { rowsEl[i].firstChild.textContent = mode === 'menu' || mode === 'practice' ? ['Yellow', 'Ruby', 'Cobalt', 'Jade'][i] : p.name; rowsEl[i].lastChild.textContent = p.score; shareEl[i].style.flexGrow = p.score; });
+  }
+}
+function frame(now) { step(Math.min(.1, (now - before) / 1000)); before = now; requestAnimationFrame(frame); }
+menu();
+requestAnimationFrame(frame);
+window.hexcuse = { get game() { return G; }, step, start, menu };   // for testing from the console
+}
+</script>
+</body>
+</html>

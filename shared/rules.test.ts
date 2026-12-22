@@ -1,0 +1,102 @@
+import { expect, test } from 'vitest';
+import { BOTS, ECHO, Game, ODD, ORDER, PIPE, RULES, SUM, flow, rngFrom, type Answer, type Contest } from './rules.ts';
+
+const triples = [0, 1, 2, 3, 4, 5].flatMap(a => [0, 1, 2, 3, 4, 5].flatMap(b => [0, 1, 2, 3, 4, 5].map(c => [a, b, c]))).filter(([a, b, c]) => a < b && b < c);
+const run = (g: Game, s: number) => { for (let t = 0; t < s - 1e-9; t += 0.05) g.tick(0.05); };
+const quiet = (humans = [0]) => { const g = new Game({ seed: 5, humans }); g.players.forEach(p => { p.wake = Infinity; }); return g; };   // bots asleep
+const give = (g: Game, i: number, ...keys: string[]) => { keys.forEach(k => { g.tiles.get(k)!.owner = i; }); g.remap(); };
+const tile = (g: Game, key: string) => g.tiles.get(key)!;
+const solve = (c: Contest): Answer => [c.puzzle.odd, triples.find(a => c.type === 1 && SUM.judge(c.puzzle, a) === 'ok'), c.puzzle.want, c.puzzle.seq, c.puzzle.cells?.map((x: { right: number }) => x.right)][c.type];
+
+test('every generated puzzle can be solved, and none arrives already solved', () => {
+  const r = rngFrom(1), bad: unknown[] = [], ok = (yes: boolean, what: unknown) => { if (!yes) bad.push(what); };
+  for (let n = 0; n < 3000; n++) {
+    const odd = ODD.gen(r); ok(ODD.judge(odd, odd.odd) === 'ok' && ODD.judge(odd, (odd.odd + 1) % 12) === 'no', odd);
+    const sum = SUM.gen(r), ways = triples.filter(a => SUM.judge(sum, a) === 'ok').length;
+    ok(ways >= 1 && ways <= 4 && SUM.judge(sum, [0, 0, 0]) === 'no' && SUM.judge(sum, [0, 1]) === 'part', sum);
+    const order = ORDER.gen(r); ok(new Set(order.dots).size === 6 && ORDER.judge(order, order.want) === 'ok' && ORDER.judge(order, order.want.slice(0, 3)) === 'part' && ORDER.judge(order, [order.want[1]]) === 'no', order);
+    const echo = ECHO.gen(r); ok(echo.seq.length === 4 && ECHO.judge(echo, echo.seq) === 'ok', echo);
+    const pipe = PIPE.gen(r), right = pipe.cells.map(c => c.right); ok(PIPE.judge(pipe, pipe.cells.map(c => c.turn)) === 'part' && PIPE.judge(pipe, right) === 'ok' && flow(pipe, right).lit.length === 5, pipe);
+  }
+  expect(bad).toEqual([]);
+});
+
+test('37 hexes, every seat equally far from its rivals, neighbours never share a puzzle', () => {
+  const g = quiet(); expect(g.tiles.size).toBe(37);
+  const far = g.players.map(({ base }) => { const d = new Map([[base, 0]]); for (const [x, n] of d) for (const y of x.near) if (!d.has(y)) d.set(y, n + 1); return g.players.map(p => d.get(p.base)).sort().join(); });
+  expect(new Set(far).size).toBe(1);
+  for (let seed = 0; seed < 200; seed++) expect([...new Game({ seed }).tiles.values()].every(x => x.near.every(y => y.type !== x.type))).toBe(true);
+});
+
+test('claiming: only next to your land, solving owns it, then it is shielded', () => {
+  const g = quiet(); expect(g.pick(0, '0,0')).toBe(false); expect(g.pick(0, '-3,0')).toBe(false); expect(g.pick(0, 'nowhere')).toBe(false);
+  expect(g.pick(0, '-2,2')).toBe(true); expect(g.answer(0, solve(g.players[0].in!))).toBe('ok');
+  expect(tile(g, '-2,2').owner).toBe(0); expect(g.players[0].score).toBe(2);
+  give(g, 1, '-2,0', '-2,1'); expect(g.canPick(1, tile(g, '-2,2'))).toBe(false); run(g, 8.1); expect(g.canPick(1, tile(g, '-2,2'))).toBe(true);
+});
+
+test('running out of time frees the hex', () => {
+  const g = quiet(); g.pick(0, '-2,2'); run(g, 10.2); expect(g.players[0].in).toBe(null); expect(tile(g, '-2,2').owner).toBe(null); expect(g.contests.size).toBe(0);
+});
+
+test('a race: same puzzle, first wins, a close loser earns the bonus', () => {
+  const g = quiet(); give(g, 1, '-2,0', '-2,1'); g.pick(0, '-2,2'); expect(g.pick(1, '-2,2')).toBe(true);
+  const c = g.players[0].in!; expect(g.players[1].in).toBe(c);
+  c.who.get(1)!.doneAt = g.t + 1; run(g, 1.1); expect(tile(g, '-2,2').owner).toBe(1);
+  expect(g.answer(0, solve(c))).toBe('ok'); expect(g.players[0].bonus).toBe(true); expect(tile(g, '-2,2').owner).toBe(1);
+});
+
+test('two people racing: the rules treat both as human', () => {
+  const g = quiet([0, 1]); give(g, 1, '-2,0', '-2,1'); g.pick(0, '-2,2'); g.pick(1, '-2,2');
+  const c = g.players[0].in!; run(g, 3); expect(tile(g, '-2,2').owner).toBe(null);
+  expect(g.answer(1, solve(c))).toBe('ok'); expect(tile(g, '-2,2').owner).toBe(1);
+  expect(g.players[0].late?.by).toBe(1); expect(g.answer(0, solve(c))).toBe('ok'); expect(g.players[0].bonus).toBe(true);
+});
+
+test('an undefended steal waits out the call, then has 6 to 10 seconds', () => {
+  const g = quiet([0, 1]); give(g, 1, '-2,0', '-2,1'); give(g, 0, '-2,2'); expect(g.lock(tile(g, '-2,1'))).toBe(6);
+  g.pick(0, '-2,1'); const c = g.players[0].in!; expect(g.answer(0, solve(c))).toBe('wait'); run(g, 1.6);
+  expect(g.answer(0, solve(c))).toBe('ok'); expect(tile(g, '-2,1').owner).toBe(0); g.t = 60; expect(g.lock(tile(g, '-2,1'))).toBe(10);
+});
+
+test('defending: the owner drops what they were doing, both start together, winning keeps and shields the hex', () => {
+  const g = quiet(); give(g, 0, '-2,2'); give(g, 1, '-2,0', '-2,1'); g.pick(0, '-1,2'); g.pick(1, '-2,2');
+  const [c] = g.calls(0); expect(g.defend(0, c)).toBe(true); expect(g.contests.has('-1,2')).toBe(false);
+  expect(c.who.get(0)!.start).toBe(c.who.get(1)!.start); c.who.get(1)!.doneAt = 99; run(g, 0.8);
+  expect(g.answer(0, solve(c))).toBe('ok'); expect(tile(g, '-2,2').owner).toBe(0); expect(tile(g, '-2,2').shield).toBeGreaterThan(g.t);
+  expect(g.players[0].duels).toEqual([1, 0]); expect(g.players[1].duels).toEqual([0, 1]);
+});
+
+test('a duel nobody finishes leaves the hex with its owner and frees everyone', () => {
+  const g = quiet(); give(g, 0, '-2,2'); give(g, 1, '-2,0', '-2,1'); g.pick(1, '-2,2'); const [c] = g.calls(0); g.defend(0, c); c.who.get(1)!.doneAt = 99; run(g, 11);
+  expect(tile(g, '-2,2').owner).toBe(0); expect(g.contests.size).toBe(0); expect(g.players.every(p => !p.in)).toBe(true);
+});
+
+test('cut-off land goes dark and scores nothing, then counts again once rejoined', () => {
+  const g = quiet(); give(g, 0, '-2,2', '-1,1', '0,1', '1,0', '1,1'); expect(g.players[0].score).toBe(6); expect(tile(g, '-1,1').bridge).toBe(true);
+  tile(g, '-1,1').owner = 1; g.remap(); expect(tile(g, '1,0').live).toBe(false); expect(g.players[0].score).toBe(2); expect(g.canPick(0, tile(g, '2,0'))).toBe(false);
+  tile(g, '-1,1').owner = 0; g.remap(); expect(g.players[0].score).toBe(6);
+});
+
+test('a wrong answer freezes you for 2 seconds', () => {
+  const g = quiet(); tile(g, '-2,2').type = 0; g.pick(0, '-2,2'); const { odd } = g.players[0].in!.puzzle;
+  expect(g.answer(0, (odd + 1) % 12)).toBe('no'); expect(g.answer(0, odd)).toBe('wait'); run(g, 2.1); expect(g.answer(0, odd)).toBe('ok');
+});
+
+test('300 whole matches between bots: nothing gets stuck, and the pace is what the plan expects', () => {
+  let full = 0, duels = 0; const n = 300, bad: string[] = [];
+  for (let seed = 0; seed < n; seed++) {
+    const g = new Game({ seed, level: 'normal', humans: [] }); let at = 0;
+    while (!g.over) {
+      g.tick(0.1);
+      for (const p of g.players) if (p.base.owner !== p.i || (p.in && (g.contests.get(p.in.tile.key) !== p.in || !p.in.who.has(p.i)))) bad.push(`seed ${seed} at ${g.t}: seat ${p.i}`);
+      for (const c of g.contests.values()) if (!c.who.size) bad.push(`seed ${seed} at ${g.t}: empty contest`);
+      if (!at && [...g.tiles.values()].every(x => x.owner !== null)) at = g.t;
+    }
+    if (g.players.reduce((s, p) => s + p.score, 0) > 39) bad.push(`seed ${seed}: too many points`);
+    full += at || RULES.seconds; duels += g.events.filter(e => e.type === 'duel').length;
+  }
+  expect(bad).toEqual([]);
+  expect(full / n).toBeGreaterThan(100); expect(full / n).toBeLessThan(140);
+  expect(duels / n).toBeGreaterThan(5); expect(BOTS.defend).toBe(0.35);
+});

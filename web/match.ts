@@ -1,23 +1,26 @@
 // One player's match, against bots or through a room: the clock, input, messages and sounds. No drawing and no React.
 import { Game, LEVELS, PUZZLES, RULES, type Answer, type Contest, type GameEvent, type Level, type Tile } from '../shared/rules.ts';
-import { unpack, type FromRoom } from '../shared/net.ts';
+import { unpack, type Daily, type FromRoom } from '../shared/net.ts';
 import { calm, read, save } from './browser.ts';
+import { begin as beginTry, finish as finishTry, forgetTry, lastTry, today, type Try } from './daily.ts';
 import { forget, past, remember, type Played } from './history.ts';
-import { connect, quickPlay, type Link, type Online } from './online.ts';
+import { connect, midDaily, playDaily, quickPlay, type Link, type Online } from './online.ts';
 import { beep, toggleSound } from './sound.ts';
 
 const demo = () => new Game({ humans: [], level: 'normal' });   // the bots playing behind the menu
 
-export const PAGES = ['home', 'practice', 'how', 'settings'] as const;
+export const PAGES = ['home', 'daily', 'practice', 'how', 'settings'] as const;
 export type Page = typeof PAGES[number];
 
 export class Match {
   game = demo();
   mode: 'menu' | 'practice' | 'lobby' | 'play' | 'end' = 'menu';
   seat = 0;                                    // which player I am
-  online: { code: string; link: Link; seats: boolean[]; host: number; starts?: number } | null = null;   // the room I'm in, if any. No code: quick play, which starts by itself
+  online: { code: string; link: Link; seats: boolean[]; host: number; starts?: number; daily?: Daily } | null = null;   // the room I'm in, if any. No code: quick play. 'daily': the daily board
   page: Page = 'home';                         // which menu screen
   past: Played[] = past();                     // finished matches, newest first
+  try: Try | null = lastTry();                 // my last scored daily board
+  standing: { players: number; beat: number } | null = null;   // how today's score compares
   record = false;                              // was the last match my best score?
   kind = 0;                                    // the puzzle being practised
   paused = false;
@@ -41,7 +44,9 @@ export class Match {
   get frozen() { const { t } = this.game, on = this.me.in ?? this.me.late; return t < this.me.frozen || (on?.id === this.ice.id && t < this.ice.until); }
   get waiting() { const e = this.me.in?.who.get(this.seat); return !!e && this.game.t < e.start; }
   get quick() { return this.online?.code === ''; }
-  get away() { return this.mode === 'play' && this.quick && !this.online!.seats[this.seat]; }   // I stopped tapping, and a computer is playing for me
+  get daily() { return this.online?.code === 'daily'; }
+  get auto() { return this.quick || this.daily; }   // no host: it starts by itself, and it's over when it's over
+  get away() { return this.mode === 'play' && this.auto && !this.online!.seats[this.seat]; }   // I stopped tapping, and a computer is playing for me
   get startsIn() { return Math.max(0, Math.ceil(((this.online?.starts ?? 0) - performance.now()) / 1000)); }
   get call(): Contest | undefined { return this.mode === 'play' && !this.paused && !this.away ? this.game.calls(this.seat)[0] : undefined; }
   get left() {                                 // how much of my countdown is left, from 1 to 0
@@ -59,17 +64,21 @@ export class Match {
 
   /* ---------- what the screens do ---------- */
   menu() { this.net?.close(); this.net = undefined; this.online = null; this.seat = 0; this.page = 'home'; this.mode = 'menu'; this.paused = false; this.game = demo(); this.refresh(); }
-  show(page: Page) { if (this.mode !== 'menu' && this.mode !== 'practice') this.menu(); this.page = page; if (page === 'practice') this.practice(this.kind); else { this.mode = 'menu'; this.refresh(); } }
-  clear() { forget(); this.past = []; this.refresh(true); }
+  show(page: Page) { if (this.mode !== 'menu' && this.mode !== 'practice') this.menu(); this.page = page; if (page === 'daily') { if (midDaily()) return this.join('daily'); this.compare(); } if (page === 'practice') this.practice(this.kind); else { this.mode = 'menu'; this.refresh(); } }
+  clear() { forget(); forgetTry(); this.past = []; this.try = null; this.refresh(true); }
   practice(kind: number) { this.mode = 'practice'; this.kind = kind; this.refresh(); }
   join(code: string) {                         // go into a friend's match room, or without a code, one with strangers
     this.menu(); this.mode = 'lobby'; this.round = 0; this.online = { code, link: 'joining', seats: [false, false, false, false], host: -1 };
     const hear = (m: FromRoom) => this.receive(m), changed = (link: Link) => { this.online!.link = link; this.refresh(); };
-    this.net = code ? connect(code, hear, changed) : quickPlay(hear, changed);
+    this.net = code === 'daily' ? playDaily(hear, changed) : code ? connect(code, hear, changed) : quickPlay(hear, changed);
     this.refresh();
   }
   back() { this.net?.send({ type: 'back' }); }
-  start() { if (this.quick) this.join(''); else if (this.net) this.net.send({ type: 'start', level: this.level }); else this.begin(new Game({ level: this.level })); }
+  start() { if (this.auto) this.join(this.online!.code); else if (this.net) this.net.send({ type: 'start', level: this.level }); else this.begin(new Game({ level: this.level })); }
+  private compare() {                          // more people finish through the day, so ask each time
+    const t = this.try; this.standing = null;
+    if (t?.score != null && t.day === today()) fetch(`/daily/${t.day}/${t.score}`).then(r => r.json()).then(s => { this.standing = s; this.refresh(true); }).catch(() => { /* offline: the result shows without it */ });
+  }
   private begin(g: Game) {
     this.game = g; this.mode = 'play'; this.paused = false; this.last = 'Pick a hex with a white edge.'; this.times = PUZZLES.map(() => []); this.sent = 0;
     beep(440, 660); this.refresh();
@@ -124,11 +133,12 @@ export class Match {
   }
   private receive(m: FromRoom) {
     if (m.type === 'lobby') {
-      const { you, seats, host, playing, wait } = m, o = this.online!;
+      const { you, seats, host, playing, wait, daily } = m, o = this.online!;
       if (this.mode === 'play' && !playing) { this.mode = 'lobby'; this.game = demo(); }   // the match ended while I was away
       if (this.mode === 'play') seats.forEach((here, i) => { if (i !== you && here !== o.seats[i]) this.said = this.last = this.game.players[i].name + (here ? ' joined.' : ' dropped out. A computer plays on.'); });
       if (this.mode === 'lobby' && this.quick) { const n = seats.filter(Boolean).length; if (n !== o.seats.filter(Boolean).length) { this.said = n === 1 ? 'You are the first one here.' : `${n} of 4 players are here.`; if (n > 1) beep(440); } }
-      this.seat = you; Object.assign(o, { seats, host, starts: wait === undefined ? undefined : performance.now() + wait });
+      if (daily?.counts) this.try = beginTry(daily.day);
+      this.seat = you; Object.assign(o, { seats, host, daily, starts: wait === undefined ? undefined : performance.now() + wait });
     }
     if (m.type === 'state') {
       if (m.match !== this.round) { this.round = m.match; this.begin(new Game({ humans: [] })); if (m.t > 2) this.last = 'You took over from a computer. Pick a hex with a white edge.'; }
@@ -152,9 +162,11 @@ export class Match {
   }
   private finish() {
     const { away } = this; this.mode = 'end'; const { title, won, rank } = this.result(), { score, took, duels } = this.me;
+    const place = 1 + rank.filter(p => p.score > score).length;
     this.record = !away && this.past.length > 0 && score > Math.max(...this.past.map(p => p.score));
-    if (!away) remember({ at: Date.now(), place: 1 + rank.filter(p => p.score > score).length, score, took, duels: [...duels], friends: !!this.net && !this.quick, ...this.quick && { quick: true }, level: this.level, times: this.times.map(t => [t.length, t.reduce((s, x) => s + x, 0)]) });
-    this.past = past(); if (this.quick) { this.net!.close(); this.net = undefined; }   // strangers don't play again together
+    if (!away) remember({ at: Date.now(), place, score, took, duels: [...duels], friends: !!this.net && !this.auto, ...this.quick && { quick: true }, ...this.daily && { daily: true }, level: this.level, times: this.times.map(t => [t.length, t.reduce((s, x) => s + x, 0)]) });
+    this.past = past(); if (this.auto) { this.net!.close(); this.net = undefined; }   // strangers don't play again together
+    if (this.online?.daily?.counts && !away) { this.try = finishTry(this.try!, score, place, this.game); this.standing = null; setTimeout(() => this.compare(), 1000); }   // a moment for my own score to be counted
     this.said = title; beep(...(won ? [523, 659, 784] : [330, 262]));
   }
   private hear(e: GameEvent) {

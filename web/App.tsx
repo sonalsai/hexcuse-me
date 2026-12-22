@@ -3,7 +3,7 @@ import { NAMES, PUZZLES, RULES, rngFrom } from '../shared/rules.ts';
 import { createBoard, type Board as BoardKind } from './board.ts';
 import { Icon } from './icons.tsx';
 import type { Match } from './match.ts';
-import { Home, How, Levels, Settings, Speeds, Tabs, Tiles } from './Pages.tsx';
+import { Daily, Home, How, Levels, Settings, Speeds, Tabs, Tiles, Today } from './Pages.tsx';
 import { Puzzle } from './Puzzle.tsx';
 import { beep, soundOn } from './sound.ts';
 
@@ -74,11 +74,11 @@ const View = ({ name, children }: { name: string; children: ReactNode }) => <sec
 
 function Panel({ m }: M) {
   if (m.online && m.online.link !== 'on') return <Trouble m={m} />;
-  if (m.mode === 'menu') return m.page === 'how' ? <How /> : m.page === 'settings' ? <Settings m={m} /> : <Home m={m} />;
-  if (m.mode === 'lobby') return m.quick ? <Finding m={m} /> : <Lobby m={m} />;
+  if (m.mode === 'menu') return m.page === 'how' ? <How /> : m.page === 'settings' ? <Settings m={m} /> : m.page === 'daily' ? <Daily m={m} /> : <Home m={m} />;
+  if (m.mode === 'lobby') return m.daily ? <View name="lobby"><h2>Setting up the board</h2></View> : m.quick ? <Finding m={m} /> : <Lobby m={m} />;
   if (m.mode === 'practice') return <Practice key={m.kind} m={m} />;
   if (m.mode === 'end') return <Result m={m} />;
-  if (m.paused && m.online) return <View name="pause"><h2>Leave this match?</h2><p className="soft">It carries on without you, and a computer takes your place.</p><div className="row">
+  if (m.paused && m.online) return <View name="pause"><h2>Leave this match?</h2><p className="soft">{m.online.daily?.counts ? 'Today\'s score only counts if you finish. The clock keeps running, and a computer plays while you are gone.' : 'It carries on without you, and a computer takes your place.'}</p><div className="row">
     <button className="go" type="button" onClick={() => m.setPause(false)}>Keep playing</button><button className="alt" type="button" onClick={() => home(m)}>Leave</button>
   </div></View>;
   if (m.paused) return <View name="pause"><h2>Paused</h2><div className="row">
@@ -120,17 +120,17 @@ function Finding({ m }: M) {                   // quick play, before the match s
 }
 
 function Trouble({ m }: M) {                   // in a room, but not connected to it
-  const { link, code } = m.online!, { quick } = m, waiting = link === 'joining' || link === 'lost';
+  const { link, code } = m.online!, { quick, auto, daily } = m, waiting = link === 'joining' || link === 'lost';
   const [title, text] = {
-    joining: [quick ? 'Finding players' : 'Joining the match', ''],
+    joining: [daily ? 'Setting up the board' : quick ? 'Finding players' : 'Joining the match', ''],
     lost: ['Connection lost', m.mode === 'play' ? 'Trying again. A computer is playing for you until you are back.' : 'Trying again.'],
     full: ['This match is full', 'Four people are already playing.'],
     moved: ['Open in another tab', 'You are playing this match in another tab.'],
-    asleep: quick ? ['This match is over', 'You were away too long.'] : ['This room closed', 'Nothing happened in it for 10 minutes.'],
+    asleep: auto ? ['This match is over', 'You were away too long.'] : ['This room closed', 'Nothing happened in it for 10 minutes.'],
     fast: ['You were removed', 'Your answers came in faster than a person can solve them.'],
   }[link as Exclude<typeof link, 'on'>];
   return <View name="pause"><h2 role="status">{title}</h2>{text && <p className="soft">{text}</p>}<div className="row">
-    {!waiting && link !== 'fast' && <button className="go" type="button" onClick={() => m.join(code)}>{link === 'moved' ? 'Play here' : quick ? 'Find a new match' : 'Try again'}</button>}<button className="alt" type="button" onClick={() => home(m)}>Home</button>
+    {!waiting && link !== 'fast' && <button className="go" type="button" onClick={() => { if (daily && link === 'asleep') m.show('daily'); else m.join(code); }}>{link === 'moved' ? 'Play here' : daily ? 'Daily board' : quick ? 'Find a new match' : 'Try again'}</button>}<button className="alt" type="button" onClick={() => home(m)}>Home</button>
   </div></View>;
 }
 
@@ -173,13 +173,14 @@ function Practice({ m }: M) {
 }
 
 function Result({ m }: M) {
-  const { rank, title } = m.result(), { took, duels, score } = m.me, { online: o, record } = m, wait = !!o && !m.quick && o.host !== m.seat;
+  const { rank, title } = m.result(), { took, duels, score } = m.me, { online: o, record } = m, wait = !!o && !m.auto && o.host !== m.seat;
   return <View name="end">
     <h2>{title}</h2>
     {record && <p className="record">New best score: {score}</p>}
     <ul className="bars">{rank.map(p => <li key={p.i} className={`p${p.i}`}>{m.who(p.i)}<span><i style={{ width: `${p.score / rank[0].score * 100}%` }} /></span><b>{p.score}</b></li>)}</ul>
+    {m.daily && (o!.daily?.counts && m.try?.score != null ? <Today m={m} /> : m.try?.score != null && <p className="soft">That one was for fun. Your score for today is still {m.try.score}.</p>)}
     {wait && <p role="status">Waiting for {NAMES[o.host]} to start another.</p>}
-    <div className="row">{!wait && <button className="go" type="button" onClick={() => m.start()}>Play again</button>}<button className="alt" type="button" onClick={() => home(m)}>Home</button></div>
+    <div className="row">{!wait && <button className={m.daily ? 'alt' : 'go'} type="button" onClick={() => m.start()}>{m.daily ? 'Play for fun' : 'Play again'}</button>}<button className="alt" type="button" onClick={() => home(m)}>Home</button></div>
     <Tiles of={[['Hexes taken', took], ['Duels won', duels[0], `of ${duels[0] + duels[1]}`]]} />
     {m.times.some(t => t.length) && <><h3>Your puzzle speed</h3><Speeds of={m.times.map(t => t.length ? t.reduce((s, x) => s + x, 0) / t.length : null)} /></>}
   </View>;

@@ -1,7 +1,8 @@
 // The screens around the match: the dashboard, how to play, and settings.
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ROOM_CODE, newCode } from '../shared/net.ts';
 import { LEVELS, PUZZLES, RULES } from '../shared/rules.ts';
+import { PLACES, compared, points, share, streak, today, untilNext } from './daily.ts';
 import { summary } from './history.ts';
 import { Icon } from './icons.tsx';
 import type { Match, Page } from './match.ts';
@@ -34,9 +35,9 @@ export function Home({ m }: M) {
     <section id="panel" data-view="home" aria-label="Play">
       <h2>Own the most land in 3 minutes</h2>
       <div className="quick"><button className="go" type="button" onClick={() => { location.hash = 'quick'; }}>Quick play</button><p className="soft">Match with whoever is online now</p></div>
+      <DailyButton m={m} />
       <Levels m={m} />
-      <button className="alt" type="button" onClick={() => m.start()}>Play computers</button>
-      <button className="alt friends" type="button" onClick={() => { location.hash = newCode(); }}>Play with friends</button>
+      <div className="row pair"><button className="alt" type="button" onClick={() => m.start()}>Play computers</button><button className="alt" type="button" onClick={() => { location.hash = newCode(); }}>Play with friends</button></div>
       <Join />
     </section>
     <section id="dash" aria-label="Your results">{m.past.length ? <Results m={m} /> : <Welcome />}</section>
@@ -57,14 +58,13 @@ function Join() {
   </form>;
 }
 
-const PLACES = ['1st', '2nd', '3rd', '4th'];
 function Results({ m }: M) {
   const s = summary(m.past), day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   return <>
     <Tiles of={[['Matches', s.matches], ['Wins', s.wins, `${Math.round(s.wins / s.matches * 100)}%`], ['Best score', s.best], ['Duels won', s.won, `of ${s.won + s.lost}`]]} />
     <div className="card"><h3>Puzzle speed<small>Your average time</small></h3><Speeds of={s.speeds} none="Not solved yet" /></div>
     <div className="card recent"><h3>Recent matches</h3><ul className="past">{m.past.slice(0, 5).map(p => <li key={p.at}>
-      <b className={p.place === 1 ? 'first' : ''}>{PLACES[p.place - 1]}</b><span>{p.score} {p.score === 1 ? 'point' : 'points'}<small>{p.quick ? 'Quick play' : p.friends ? 'With friends' : `${title(p.level)} level`}</small></span><time dateTime={new Date(p.at).toISOString()}>{day.format(p.at)}</time></li>)}</ul></div>
+      <b className={p.place === 1 ? 'first' : ''}>{PLACES[p.place - 1]}</b><span>{points(p.score)}<small>{p.daily ? 'Daily board' : p.quick ? 'Quick play' : p.friends ? 'With friends' : `${title(p.level)} level`}</small></span><time dateTime={new Date(p.at).toISOString()}>{day.format(p.at)}</time></li>)}</ul></div>
   </>;
 }
 
@@ -76,6 +76,40 @@ const Welcome = () => <div className="card wide"><h3>New here?</h3>
   </ol>
   <p className="soft">Your wins, best score and puzzle speeds show up here after your first match. <a href="#how">See the full rules</a></p>
 </div>;
+
+/* ---------- the daily board ---------- */
+const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+function DailyButton({ m }: M) {
+  const day = today(), t = m.try?.day === day ? m.try : null, run = streak(m.try, day);
+  return <button className="alt split" type="button" onClick={() => { location.hash = 'daily'; }}><span>Daily board</span><small>{t ? `${t.score === null ? 'Played' : points(t.score)}. Next in ${untilNext()}` : run ? `Keep your streak: ${days(run)}` : 'New today'}</small></button>;
+}
+
+export function Daily({ m }: M) {
+  const day = today(), t = m.try?.day === day ? m.try : null, played = t?.score != null;
+  return <section id="panel" data-view="daily" aria-label="Daily board">
+    <h2>Daily board {day}</h2>
+    <p className="soft">{played ? 'You have played today. You can go again for fun, but the first try is the one that counts.' : t ? 'You left today\'s match before the end, so it has no score. You can still play for fun.' : 'Everyone gets the same board today, with the same puzzles. Only your first try counts.'}</p>
+    {played && <div className="card"><h3>{PLACES[t.place - 1]} with {points(t.score!)}</h3><Today m={m} /></div>}
+    <button className={t ? 'alt' : 'go'} type="button" onClick={() => m.join('daily')}>{t ? 'Play for fun' : 'Play today\'s board'}</button>
+    <Tiles of={[['Streak', days(streak(m.try, day))], ['Next board in', untilNext()]]} />
+  </section>;
+}
+
+/** Today's score against everyone's, and the text to share. */
+export function Today({ m }: M) {
+  const text = share(m.try!), box = useRef<HTMLPreElement>(null), [copied, setCopied] = useState(false);
+  const send = async () => {
+    if (matchMedia('(pointer:coarse)').matches && navigator.share) return void navigator.share({ text }).catch(() => { /* they changed their mind */ });   // phones have a proper share sheet
+    let ok = await navigator.clipboard?.writeText(text).then(() => true, () => false);
+    if (!ok) { getSelection()!.selectAllChildren(box.current!); ok = document.execCommand('copy'); }   // the old way still works where the new one is blocked
+    if (ok) { setCopied(true); setTimeout(() => setCopied(false), 2000); }
+  };
+  return <div className="today">
+    <p role="status">{m.standing ? compared(m.standing) : ' '}</p>
+    <pre ref={box} aria-label="What you will share">{text}</pre>
+    <button className="go" type="button" onClick={send}>{copied ? 'Copied' : 'Share result'}</button>
+  </div>;
+}
 
 /* ---------- how to play ---------- */
 const Swatch = ({ look }: { look: string }) => <svg className={`swatch ${look}`} viewBox="-22 -22 44 48" aria-hidden="true"><path className="side" d={look === 'tall' ? 'M-17-3 0 7 17-3V15L0 25-17 15Z' : 'M-17-3 0 7 17-3V9L0 19-17 9Z'} /><path className="top" d="M0-19 17-10V5L0 14-17 5V-10Z" />
@@ -112,7 +146,7 @@ export function Settings({ m }: M) {
     <h2>Settings</h2>
     <div className="card"><Switch name="Sound" note="Beeps for wins, losses and attacks." on={soundOn()} set={() => m.sound()} /><Switch name="3D board" note="Turn this off if the game feels slow or your phone gets warm." on={m.solid} set={on => m.setSolid(on)} /></div>
     <div className="card"><Levels m={m} /><p className="soft">Used for matches on your own, and for empty seats when you play with friends.</p></div>
-    <div className="card"><h3>Your results</h3><p className="soft">{length ? `${length} ${length === 1 ? 'match is' : 'matches are'} saved in this browser. Nobody else can see them.` : 'Nothing saved yet. Results stay in this browser.'}</p>
+    <div className="card"><h3>Your results</h3><p className="soft">{length ? `${length} ${length === 1 ? 'match is' : 'matches are'} saved in this browser. Nobody else can see them. Deleting them also ends your daily streak.` : 'Nothing saved yet. Results stay in this browser.'}</p>
       {length > 0 && (sure ? <div className="row"><button className="alt danger" type="button" onClick={() => { m.clear(); setSure(false); }}>Delete them for good</button><button className="alt" type="button" autoFocus onClick={() => setSure(false)}>Keep them</button></div>
         : <button className="alt" type="button" onClick={() => setSure(true)}>Delete my results</button>)}</div>
   </section>;

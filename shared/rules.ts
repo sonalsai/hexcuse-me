@@ -153,10 +153,11 @@ export class Game {
   tiles = new Map<string, Tile>(); contests = new Map<string, Contest>(); players: Player[];
   humans: Set<number>;                         // the seats people play; bots play the rest
   private rng: Rng; private ids = 0;
+  private seed: number; private drawn = new Map<string, number>();   // how many puzzles each hex has given out
   private hold: number;                        // seconds a room waits for a slower connection; 0 when playing alone
 
   constructor({ seed = Date.now(), level = 'easy' as Level, humans = [0], hold = 0 } = {}) {
-    this.rng = rngFrom(seed); this.humans = new Set(humans); this.hold = hold;
+    this.seed = seed; this.rng = rngFrom(seed); this.humans = new Set(humans); this.hold = hold;
     const R = RULES.radius;
     for (let r = -R; r <= R; r++) for (let q = -R; q <= R; q++) if (Math.abs(q + r) <= R)
       this.tiles.set(q + ',' + r, { key: q + ',' + r, q, r, type: -1, near: [], owner: null, base: false, diamond: !q && !r, since: 0, shield: 0, live: true, bridge: false });
@@ -201,7 +202,8 @@ export class Game {
     if (!c) {
       const steal = x.owner !== null;
       let start = this.t;
-      const puzzle = PUZZLES[x.type].gen(this.rng);
+      const n = this.drawn.get(key) ?? 0; this.drawn.set(key, n + 1);
+      const puzzle = PUZZLES[x.type].gen(rngFrom(this.seed + Math.imul((x.q * 7 + x.r) * 64 + n, 0x9e3779b1)));   // from the board and the hex alone, so everyone meets the same puzzles on the daily board however they play
       if (x.owner !== null && !this.players[x.owner].in?.duel) start += RULES.call + this.hold;   // an owner already duelling can't be called away
       c = { id: ++this.ids, tile: x, type: x.type, puzzle, steal, owner: x.owner, duel: false, start, limit: steal ? this.lock(x) : RULES.claim, callEnd: start, who: new Map() };
       this.contests.set(key, c);

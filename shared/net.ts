@@ -11,7 +11,8 @@ export type ToRoom =
   | { type: 'back' }                           // I'm still here (quick play)
   | { type: 'pong'; n: number };
 
-export type Lobby = { seats: boolean[]; you: number; host: number; playing: boolean; wait?: number };   // seats: true where a person is playing. wait: ms until a quick match starts by itself, and then nobody is host
+export type Lobby = { seats: boolean[]; you: number; host: number; playing: boolean; wait?: number; daily?: Daily };   // seats: true where a person is playing. wait: ms until a quick match starts by itself, and then nobody is host
+export type Daily = { day: number; counts: boolean };   // counts: this is today's first try, so it's the one that is scored
 type WireTile = [type: number, owner: number | null, since: number, shield: number];
 type WireContest = Omit<Contest, 'tile' | 'who' | 'answers' | 'puzzle'> & { tile: string; who: [number, Entry][]; puzzle?: unknown };   // no puzzle unless you're on it
 type WireEvent = GameEvent extends infer E ? E extends { tile: Tile } ? Omit<E, 'tile'> & { tile: string } : E : never;
@@ -24,6 +25,8 @@ export type FromRoom = ({ type: 'lobby' } & Lobby) | ({ type: 'state' } & State)
 
 /** Why a room hangs up. Anything else is a lost connection, and the browser tries again. */
 export const BYE = { asleep: 4000, moved: 4001, full: 4002, fast: 4003 };
+export const DAY = 86_400_000, dayOf = (now: number) => Math.floor((now - Date.UTC(2026, 11, 22)) / DAY) + 1;   // the daily board changes at midnight UTC, at the same moment everywhere
+export const PLAYER = /^[a-z0-9]{24}$/;
 export const ROOM_CODE = /^[a-z2-9]{6}$/;
 export const random = (n: number, letters: string) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => letters[b % letters.length]).join('');
 export const newCode = () => random(6, 'abcdefghjkmnpqrstuvwxyz23456789');   // no i, l, o, 0 or 1, which look alike

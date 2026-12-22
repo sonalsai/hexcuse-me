@@ -20,7 +20,7 @@ Each part ends with something you can play.
 | **2. Private match** | Send a link, play friends. Bots fill empty seats | **Built** |
 | **3. 3D board and screens** | The same board in 3D, a dashboard, How to play and Settings | **Built** |
 | **4. Quick play** | One button to join strangers | **Built** |
-| 5. Daily board | The same board for everyone each day, with a result to share. Needs a small database (D1) | Next |
+| **5. Daily board** | The same board for everyone each day, with a result to share | **Built** |
 
 Before a public launch: a trademark check on the name, and a custom domain.
 
@@ -206,3 +206,38 @@ The numbers are in `LIMITS` at the top of `server/room.ts`.
 - [x] The button, the waiting screen, and Play again finding a new match.
 - [x] Seven automated players through Cloudflare's own server code: two rooms, a late joiner, a reload and an idle player.
 - [ ] Try it with real strangers on real connections. This needs it online first.
+
+---
+
+## Part 5: daily board
+
+One match a day, the same for everyone: same layout, same puzzle on each hex, same three computers on Normal. The first try each day is scored, then compared with everyone else's.
+
+**Files**
+
+| File | Job |
+|---|---|
+| `server/daily.ts` | Which match a day gets, and how a score compares |
+| `server/room.ts` | The same rooms, with a daily mode: one person, starts at once, tells Cloudflare's side the score |
+| `server/index.ts` | `/daily/<player>` connects to your own room, `/daily/<day>/<score>` says how a score compares |
+| `web/daily.ts` | Today's try, the streak, and the text to share |
+
+### Decisions
+
+- **Same puzzles for everyone:** each hex draws its puzzles from the board and the hex alone, not from the order people play in. This applies to every match.
+- **When it changes:** midnight UTC, at the same moment everywhere. Board 1 is 22 December 2026 (`dayOf` in `shared/net.ts`). Move that date to restart the count at launch.
+- **One scored try:** it is spent when the match starts, so leaving a bad one doesn't buy another go. Later tries are for fun.
+- **Interruptions:** the match keeps running for its full 3 minutes with a computer in your seat, and you can come back to it. If you aren't there at the end, there is no score.
+- **Who you are:** a random code kept in your browser. No name, no email, no account.
+- **What the server keeps:** for each day, how many people got each score. For each player code, the last day played. The rooms' own built-in storage does this, so there is no separate D1 database to set up.
+- **Sharing:** the text has the day, your place, score and streak, and the final board as coloured dots. It shows who ended up with which hex, and no puzzles.
+- **Known limit:** clearing your browser, or using another one, gives you a fresh first try. Fine with no prizes. Accounts are the fix if that starts to matter.
+- **Known limit:** your streak and last result live in your browser only, like the rest of your results.
+
+### Tasks
+
+- [x] The same match for everyone, with tests that playing in a different order changes nothing.
+- [x] One scored try, with tests for reloads, a second tab, a long phone call, and a match left to a computer.
+- [x] The daily screen, the button on the home page, the streak and the share text.
+- [x] Four automated players through a full match on Cloudflare's own server code.
+- [ ] See a real day change once it's online, and try the share button on real phones.

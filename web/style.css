@@ -23,6 +23,7 @@ h1{font-size:24px;flex:1}
 .tool{background:none;width:44px;height:44px;display:grid;place-items:center;border-radius:10px}
 .tool:hover{background:var(--raise)}
 .tool svg{width:24px}
+.tool:last-child{margin-right:-10px}           /* lines the icon up with the edge, not its invisible box */
 #scores{padding:0 16px}
 #scores ol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 #scores li{display:flex;align-items:baseline;gap:7px;color:var(--c);font-size:14px;font-weight:500}
@@ -70,6 +71,7 @@ h1{font-size:24px;flex:1}
 h2{font-size:24px}
 .soft{color:var(--soft)}
 h3{margin:0;font:400 19px/1.1 var(--big)}
+h3 small{font:400 14px Rubik,sans-serif;color:var(--soft);margin-left:8px}
 a{color:inherit}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .row>*{flex:1}
@@ -195,23 +197,29 @@ kbd{display:inline-block;min-width:34px;text-align:center;font:500 14px Rubik,sa
 .switch input:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .danger{background:#a8262b}
 .record{justify-self:start;font-weight:700;color:var(--p0)}
-.picks button{display:grid;justify-items:center;gap:3px;padding:8px 2px;font-size:12px;font-weight:500;line-height:1.15;align-content:center}
+.picks button{display:grid;justify-items:center;gap:3px;padding:8px 2px;font-size:12px;font-weight:500;line-height:1.15;align-content:start}
 .picks{flex-wrap:nowrap;gap:6px}
 .picks [aria-current]{background:var(--ink);color:var(--plate)}
 .ask{text-align:center;font-weight:500;font-size:18px}
-#panel[data-view=practice] .card{gap:16px;min-height:330px}
+#panel[data-view=practice] .card{gap:16px;min-height:330px;grid-template-rows:auto 1fr auto}
+#panel[data-view=practice] .puz{align-content:center}
 #panel[data-view=practice] .card .soft{text-align:center}
 @media(min-width:760px){
  .page{padding-bottom:0}
- .page header{padding:12px 24px;background:var(--plate)}
+ .page header{padding:12px max(24px,50% - 596px);background:var(--plate)}   /* the same 1192px column as the dashboard below */
  nav{position:static;display:flex;gap:4px;background:none;border:0;padding:0}
  nav a{grid-auto-flow:column;align-items:center;gap:7px;font-size:15px;font-weight:500;padding:9px 13px;border-radius:10px}
  nav a:hover{background:var(--raise);color:var(--ink)}nav a[aria-current]{background:var(--raise)}
  nav svg{width:20px}
- .page.home{display:grid;grid-template:"head head" auto "stage panel" auto "dash dash" auto/minmax(0,1fr) minmax(300px,380px);align-content:start}
- .page.home #stage{height:clamp(330px,56vh,560px)}
- .page.home #panel{padding:24px 24px 16px 8px;justify-content:center}
- #dash{grid-template-columns:1fr 1fr;padding:4px 24px 28px;max-width:1240px;width:100%;margin-inline:auto}
+ .page.home{display:grid;grid-template:"head head head head" auto ". stage panel ." auto ". dash dash ." auto/minmax(24px,1fr) minmax(0,792px) clamp(310px,32vw,400px) minmax(24px,1fr);align-content:start}
+ .page.home #stage{height:clamp(330px,min(62vh,42vw),540px);margin-block:12px 16px;align-self:center}
+ .page.home #panel{padding:24px 0 24px 32px;justify-content:center}
+ .page.home #panel>*{max-width:none}
+ #dash{grid-template-columns:1fr 1fr;padding:0 0 28px}
+ #dash .card:not(.wide){grid-template-rows:auto 1fr}
+ #dash .speeds{grid-auto-rows:1fr;gap:0}      /* rows level with the matches beside them */
+ #dash .speeds li+li{border-top:1px solid var(--raise)}
+ #dash .speeds li{padding:9px 0}
  #dash .tiles,#dash .wide{grid-column:1/-1}
  #dash .tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
  #dash .steps{grid-template-columns:repeat(3,1fr);gap:24px}

@@ -62,9 +62,9 @@ function Results({ m }: M) {
   const s = summary(m.past), day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   return <>
     <Tiles of={[['Matches', s.matches], ['Wins', s.wins, `${Math.round(s.wins / s.matches * 100)}%`], ['Best score', s.best], ['Duels won', s.won, `of ${s.won + s.lost}`]]} />
-    <div className="card"><h3>Puzzle speed</h3><p className="soft">Your average time to solve each one</p><Speeds of={s.speeds} none="Not solved yet" /></div>
+    <div className="card"><h3>Puzzle speed<small>Your average time</small></h3><Speeds of={s.speeds} none="Not solved yet" /></div>
     <div className="card"><h3>Recent matches</h3><ul className="past">{m.past.slice(0, 5).map(p => <li key={p.at}>
-      <b className={p.place === 1 ? 'first' : ''}>{PLACES[p.place - 1]}</b><span>{p.score} points<small>{p.friends ? 'With friends' : `${title(p.level)} computers`}</small></span><time dateTime={new Date(p.at).toISOString()}>{day.format(p.at)}</time></li>)}</ul></div>
+      <b className={p.place === 1 ? 'first' : ''}>{PLACES[p.place - 1]}</b><span>{p.score} {p.score === 1 ? 'point' : 'points'}<small>{p.friends ? 'With friends' : `${title(p.level)} computers`}</small></span><time dateTime={new Date(p.at).toISOString()}>{day.format(p.at)}</time></li>)}</ul></div>
   </>;
 }
 

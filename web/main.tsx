@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ROOM_CODE } from '../shared/net.ts';
 import { App } from './App.tsx';
+import { growBackground } from './background.ts';
 import { releaseCreatures } from './creatures.ts';
 import { Match, PAGES } from './match.ts';
 import { followMouse } from './pointer.ts';
@@ -24,7 +25,7 @@ const route = () => {                          // the end of the address names a
   scrollTo(0, 0);
 };
 addEventListener('hashchange', route); route();
-followMouse(m); releaseCreatures(m);
+growBackground(m); followMouse(m); releaseCreatures(m);
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App m={m} /></StrictMode>);
 

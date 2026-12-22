@@ -13,6 +13,13 @@ button{font:inherit;color:inherit;border:0;cursor:var(--hand);touch-action:manip
 button:focus-visible,input:focus-visible+span{outline:3px solid #fff;outline-offset:2px}
 svg{display:block}
 [hidden]{display:none!important}
+/* The honeycomb behind everything (background.ts lights it up): hexes 70 wide in rows 60 apart, with two soft lights drifting over the lines */
+#back{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='70' height='120'%3E%3Cpath d='M35 0 70 20V60L35 80 0 60V20ZM35 80V120' fill='none' stroke='%23cdb9da' stroke-opacity='.13' stroke-width='1.5'/%3E%3C/svg%3E")}
+#back::before,#back::after{content:"";position:absolute;width:90vmax;height:90vmax;border-radius:50%;left:-35vmax;top:-45vmax;background:radial-gradient(closest-side,rgb(150 74 190/.42),transparent);animation:drift 26s ease-in-out infinite alternate}
+#back::after{left:auto;top:auto;right:-35vmax;bottom:-45vmax;background:radial-gradient(closest-side,rgb(61 100 235/.3),transparent);animation:drift 34s ease-in-out infinite alternate-reverse}
+#back i{position:absolute;width:70px;height:80px;margin:-40px 0 0 -35px;opacity:0;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+@keyframes drift{from{transform:translate(-6vw,-6vh)}to{transform:translate(30vw,26vh)}}
+@media(prefers-reduced-motion:reduce){#back::before,#back::after{animation:none}}
 .creature{position:fixed;z-index:1;left:-21px;top:-18px;width:42px;height:36px;background-size:200% 100%;image-rendering:pixelated;pointer-events:none;will-change:transform}   /* whole pixels: 14 by 12, three times as big */
 @media(max-width:759px){.creature{left:-14px;top:-12px;width:28px;height:24px}.creature:nth-child(n+6){display:none}}
 .ring{position:fixed;z-index:9;left:-20px;top:-20px;width:40px;pointer-events:none;will-change:transform;transition:opacity .3s}
@@ -32,7 +39,9 @@ h1{font-size:24px;flex:1}
 .tool:hover{background:var(--raise)}
 .tool svg{width:24px}
 .tool:last-child{margin-right:-10px}           /* lines the icon up with the edge, not its invisible box */
-#scores{padding:0 16px}
+#scores{padding:0 16px 10px}
+.game header,#scores{background:var(--plate)}
+.game header{box-shadow:0 1px var(--plate)}      /* covers the hairline a zoomed screen leaves above the scores */
 #scores ol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 #scores li{display:flex;align-items:baseline;gap:7px;color:var(--c);font-size:14px;font-weight:500}
 #scores b{font:400 24px/1.1 var(--big)}
@@ -147,7 +156,7 @@ nav a{display:grid;justify-items:center;gap:2px;padding:8px 4px 7px;font-size:13
 nav svg{width:23px}
 nav a[aria-current]{color:var(--p0)}
 a:focus-visible{outline:3px solid #fff;outline-offset:-3px;border-radius:10px}
-.page{min-height:100dvh;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.page{--soft:#e3d5ec;min-height:100dvh;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .page #stage{display:none}
 .page.home #stage{display:block;height:clamp(200px,34vh,300px)}
 .page #panel{height:auto;max-height:none;background:none;overflow:visible;gap:14px;padding:12px 16px}
@@ -229,7 +238,7 @@ kbd{display:inline-block;min-width:34px;text-align:center;font:500 14px Rubik,sa
  /* Home is one grid of three columns: the board takes two, and everything below keeps to the same lines */
  .home{--cols:minmax(0,1fr) minmax(0,1fr) max(310px,(100% - 28px)/3)}
  .home main{display:grid;grid-template-columns:var(--cols);gap:14px;width:min(1192px,100% - 48px);margin-inline:auto;padding-block:24px}
- .page.home #stage{grid-column:span 2;height:auto;min-height:clamp(330px,min(100dvh - 296px,46vw),600px);background:var(--plate);border-radius:16px;overflow:hidden}   /* 296px: the header, the guide for new players, and the gaps */
+ .page.home #stage{grid-column:span 2;height:auto;min-height:clamp(330px,min(100dvh - 296px,46vw),600px);background:rgb(29 14 39/.55);border-radius:16px;overflow:hidden}   /* 296px: the header, the guide for new players, and the gaps */
  .page.home #panel{padding:20px;background:var(--plate);border-radius:16px}
  .page.home #panel>*{max-width:none}
  .home h2{font-size:36px}
@@ -251,8 +260,8 @@ kbd{display:inline-block;min-width:34px;text-align:center;font:500 14px Rubik,sa
 @media(min-width:1020px){#dash .tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}}
 @media(min-width:620px) and (min-aspect-ratio:1/1){
  .game{grid-template:"head head" auto "stage scores" auto "stage panel" minmax(0,1fr)/minmax(0,1fr) clamp(290px,36vw,400px)}
- .game header{background:var(--plate);padding-block:4px}
- #scores{background:var(--plate);padding-top:12px}
+ .game header{padding-block:4px}
+ #scores{padding:12px 16px 0}
  #scores li{flex-direction:column;gap:0}
  .game #panel,.game #panel[data-view]{height:auto;max-height:none;gap:14px;padding-top:18px}
  .odd{grid:repeat(3,70px)/repeat(4,minmax(0,70px))}

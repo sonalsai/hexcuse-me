@@ -1,5 +1,5 @@
-// Draws the board. It moves every frame, so it works on the SVG directly instead of going through React.
-import { PUZZLES, RULES, type Game, type Tile } from '../shared/rules.ts';
+// The drawn board: shown while the 3D one loads, and on devices that can't show 3D. It moves every frame, so it works on the SVG directly instead of going through React.
+import { PUZZLES, RULES, type Contest, type Game, type Tile } from '../shared/rules.ts';
 import { calm } from './browser.ts';
 import { ICONS } from './icons.tsx';
 import type { Match } from './match.ts';
@@ -22,7 +22,22 @@ const hex = (x: Tile) => `<g class="tile" data-k="${x.key}" role="button" transf
   ${x.diamond ? `<path d="${GEM}" transform="translate(0 -1) scale(.8)" fill="#fff" stroke="#1d0e27" stroke-width="2"/>` : ''}
   <text y="12"></text><path class="edge" d="${hexPath(0.88)}"/><g class="dots"></g></g></g>`;
 
-export function createBoard(svg: SVGSVGElement) {
+export interface Board { draw(m: Match, dt: number): void; ripple(x: Tile): void; destroy(): void }
+
+/** How a hex should look and what it's called right now. Both boards use this. */
+export function look(m: Match, x: Tile, calls: Contest[]) {
+  const g = m.game, live = m.mode === 'play', { me } = m;
+  const can = live && !me.in?.duel && g.canPick(m.seat, x), hit = calls.some(k => k.tile === x), secs = can && x.owner !== null ? Math.round(g.lock(x)) + 's' : '';
+  return {
+    can, hit, secs, mine: live && me.in?.tile === x, shield: x.owner !== null && !x.base && x.shield > g.t, contest: g.contests.get(x.key),
+    height: x.base ? 19 : x.owner === null ? 2 : !x.live ? 1 : 6 + 14 * (1 - Math.min(1, (g.t - x.since) / RULES.loosen)),   // tall means hard to steal
+    label: (x.base ? 'Star base' : PUZZLES[x.type].name) + (x.diamond ? ', diamond worth 3' : '') + (x.owner === null ? ', empty' : x.owner === m.seat ? ', yours' : ', held by ' + g.players[x.owner].name) + (hit ? ', under attack, press to defend' : secs ? `, ${secs} to steal` : ''),
+  };
+}
+export const callsOn = (m: Match) => m.mode === 'play' ? m.game.calls(m.seat) : [];
+
+export function createBoard(host: HTMLElement): Board {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '-262 -200 524 392'); host.append(svg);
   const parts = (g: SVGElement) => {
     const $ = (s: string) => g.querySelector<SVGElement>(s)!;
     return { g, l: $('.l'), r: $('.r'), lift: $('.lift'), kind: $('.kind') as SVGElement | null, text: $('text'), dots: $('.dots'), h: 0, drawn: -1, cls: '', lab: '', tx: '', d: '' };
@@ -30,26 +45,23 @@ export function createBoard(svg: SVGSVGElement) {
   let built: Game | undefined, els = new Map<string, ReturnType<typeof parts>>();
 
   function draw(m: Match, dt: number) {
-    const g = m.game, live = m.mode === 'play', me = m.me, calls = live ? g.calls(m.seat) : [];
+    const g = m.game, calls = callsOn(m);
     if (g !== built) {
       built = g; svg.innerHTML = table + [...g.tiles.values()].map(hex).join('');
       els = new Map([...svg.querySelectorAll<SVGElement>('.tile')].map(e => [e.dataset.k!, parts(e)]));
     }
     for (const x of g.tiles.values()) {
-      const e = els.get(x.key)!, c = g.contests.get(x.key), can = live && !me.in?.duel && g.canPick(m.seat, x), hit = calls.some(k => k.tile === x);
-      const goal = x.base ? 19 : x.owner === null ? 2 : !x.live ? 1 : 6 + 14 * (1 - Math.min(1, (g.t - x.since) / RULES.loosen));   // tall means hard to steal
-      e.h += (goal - e.h) * (calm?.matches ? 1 : Math.min(1, dt * 9));
+      const e = els.get(x.key)!, { can, hit, mine, shield, contest: c, height, secs, label } = look(m, x, calls);
+      e.h += (height - e.h) * (calm?.matches ? 1 : Math.min(1, dt * 9));
       if (Math.abs(e.h - e.drawn) > 0.15) {
         e.drawn = e.h; e.l.setAttribute('d', side(4, 3, e.h)); e.r.setAttribute('d', side(3, 2, e.h)); e.lift.setAttribute('transform', `translate(0 ${-e.h.toFixed(1)})`);
       }
-      const cls = ['tile', x.owner === null ? 'free' : 'p' + x.owner, can && 'can', hit && 'hit', !x.live && 'dark', x.bridge && 'bridge', x.owner !== null && !x.base && x.shield > g.t && 'shield', c && 'busy', live && me.in?.tile === x && 'mine'].filter(Boolean).join(' ');
+      const cls = ['tile', x.owner === null ? 'free' : 'p' + x.owner, can && 'can', hit && 'hit', !x.live && 'dark', x.bridge && 'bridge', shield && 'shield', c && 'busy', mine && 'mine'].filter(Boolean).join(' ');
       if (cls !== e.cls) { e.cls = cls; e.g.setAttribute('class', cls); e.g.setAttribute('tabindex', can || hit ? '0' : '-1'); }
-      const secs = can && x.owner !== null ? Math.round(g.lock(x)) + 's' : '';
       if (secs !== e.tx) { e.tx = secs; e.text.textContent = secs; e.kind?.setAttribute('transform', secs ? 'translate(0 -13) scale(.72)' : ''); }
       const dots = c ? [...c.who.keys()].join('') : '';
       if (dots !== e.d) { e.d = dots; e.dots.innerHTML = [...dots].map((p, i) => `<circle class="dot p${p}" r="8" cx="${(i - (dots.length - 1) / 2) * 19}" cy="-25"/>`).join(''); }
-      const lab = (x.base ? 'Star base' : PUZZLES[x.type].name) + (x.diamond ? ', diamond worth 3' : '') + (x.owner === null ? ', empty' : x.owner === m.seat ? ', yours' : ', held by ' + g.players[x.owner].name) + (hit ? ', under attack, press to defend' : secs ? `, ${secs} to steal` : '');
-      if (lab !== e.lab) { e.lab = lab; e.g.setAttribute('aria-label', lab); }
+      if (label !== e.lab) { e.lab = label; e.g.setAttribute('aria-label', label); }
     }
   }
 
@@ -60,5 +72,5 @@ export function createBoard(svg: SVGSVGElement) {
     g.setAttribute('transform', `translate(${a} ${b - 14})`); g.style.pointerEvents = 'none'; g.append(p); svg.append(g);
     p.animate([{ transform: 'scale(.9)', opacity: 1 }, { transform: 'scale(1.7)', opacity: 0 }], { duration: 480, easing: 'ease-out' }).onfinish = () => g.remove();
   }
-  return { draw, ripple };
+  return { draw, ripple, destroy: () => svg.remove() };
 }

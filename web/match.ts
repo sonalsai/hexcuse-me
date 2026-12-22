@@ -2,19 +2,27 @@
 import { Game, LEVELS, PUZZLES, RULES, type Answer, type Contest, type GameEvent, type Level, type Tile } from '../shared/rules.ts';
 import { unpack, type FromRoom } from '../shared/net.ts';
 import { calm, read, save } from './browser.ts';
+import { forget, past, remember, type Played } from './history.ts';
 import { connect, type Link, type Online } from './online.ts';
 import { beep, toggleSound } from './sound.ts';
 
 const demo = () => new Game({ humans: [], level: 'normal' });   // the bots playing behind the menu
+
+export const PAGES = ['home', 'practice', 'how', 'settings'] as const;
+export type Page = typeof PAGES[number];
 
 export class Match {
   game = demo();
   mode: 'menu' | 'practice' | 'lobby' | 'play' | 'end' = 'menu';
   seat = 0;                                    // which player I am
   online: { code: string; link: Link; seats: boolean[]; host: number } | null = null;   // the room I'm in, if any
+  page: Page = 'home';                         // which menu screen
+  past: Played[] = past();                     // finished matches, newest first
+  record = false;                              // was the last match my best score?
   kind = 0;                                    // the puzzle being practised
   paused = false;
   level: Level = LEVELS.find(l => l === read('level')) ?? 'easy';
+  solid = read('board') !== 'flat';            // 3D, or the drawn board
   last = ''; said = '';                        // the line on screen, and the line for screen readers
   times: number[][] = [];                      // my solve times, by puzzle
   ripple?: (x: Tile) => void;                  // set by the board
@@ -42,12 +50,14 @@ export class Match {
   }
   who(i: number) { return i === this.seat && (this.mode === 'play' || this.mode === 'end') ? 'You' : this.game.players[i].name; }
   result() {
-    const rank = this.game.ranking(), above = rank.filter(p => p.score > this.me.score).length, tie = rank.filter(p => p.score === this.me.score).length > 1;
-    return { rank, won: !above, title: above ? `${rank[0].name} wins. You came ${['', 'second', 'third', 'fourth'][above]}.` : tie ? 'A tie for first place' : 'You win!' };
+    const rank = this.game.ranking(), top = rank.filter(p => p.score === rank[0].score).map(p => p.name), above = rank.filter(p => p.score > this.me.score).length, tie = rank.filter(p => p.score === this.me.score).length > 1;
+    return { rank, won: !above, title: above ? `${new Intl.ListFormat('en-GB').format(top)} ${top[1] ? 'tie for first' : 'wins'}. You came ${['', 'second', 'third', 'fourth'][above]}.` : tie ? 'A tie for first place' : 'You win!' };
   }
 
   /* ---------- what the screens do ---------- */
-  menu() { this.net?.close(); this.net = undefined; this.online = null; this.seat = 0; this.mode = 'menu'; this.paused = false; this.game = demo(); this.refresh(); }
+  menu() { this.net?.close(); this.net = undefined; this.online = null; this.seat = 0; this.page = 'home'; this.mode = 'menu'; this.paused = false; this.game = demo(); this.refresh(); }
+  show(page: Page) { if (this.mode !== 'menu' && this.mode !== 'practice') this.menu(); this.page = page; if (page === 'practice') this.practice(this.kind); else { this.mode = 'menu'; this.refresh(); } }
+  clear() { forget(); this.past = []; this.refresh(true); }
   practice(kind: number) { this.mode = 'practice'; this.kind = kind; this.refresh(); }
   join(code: string) {                         // go into a match room
     this.menu(); this.mode = 'lobby'; this.round = 0; this.online = { code, link: 'joining', seats: [false, false, false, false], host: -1 };
@@ -60,6 +70,7 @@ export class Match {
     beep(440, 660); this.refresh();
   }
   setLevel(l: Level) { this.level = l; save('level', l); this.refresh(); }
+  setSolid(on: boolean) { this.solid = on; save('board', on ? '3d' : 'flat'); this.refresh(); }
   sound() { toggleSound(); this.refresh(true); }
   setPause(on: boolean) {
     if (this.mode !== 'play' || this.paused === on) return;
@@ -133,7 +144,10 @@ export class Match {
     for (const f of this.frames) f(dt);
   }
   private finish() {
-    this.mode = 'end'; const { title, won } = this.result();
+    this.mode = 'end'; const { title, won, rank } = this.result(), { score, took, duels } = this.me;
+    this.record = this.past.length > 0 && score > Math.max(...this.past.map(p => p.score));
+    remember({ at: Date.now(), place: 1 + rank.filter(p => p.score > score).length, score, took, duels: [...duels], friends: !!this.net, level: this.level, times: this.times.map(t => [t.length, t.reduce((s, x) => s + x, 0)]) });
+    this.past = past();
     this.said = title; beep(...(won ? [523, 659, 784] : [330, 262]));
   }
   private hear(e: GameEvent) {
@@ -155,7 +169,7 @@ export class Match {
   }
   private refresh(force = false) {             // the countdown bars move every frame and use onFrame instead
     const { in: c, late } = this.me;
-    const view = JSON.stringify([this.mode, this.online, this.seat, this.paused, this.kind, this.level, this.last, this.said, this.seconds, this.game.players.map(p => p.score), c?.id, c?.duel, this.waiting, this.rivals, late?.id, this.frozen, this.call?.id]) + (force ? performance.now() : '');
+    const view = JSON.stringify([this.mode, this.page, this.solid, this.online, this.seat, this.paused, this.kind, this.level, this.last, this.said, this.seconds, this.game.players.map(p => p.score), c?.id, c?.duel, this.waiting, this.rivals, late?.id, this.frozen, this.call?.id]) + (force ? performance.now() : '');
     if (view === this.view) return;
     this.view = view; for (const f of this.views) f();
   }

@@ -1,32 +1,36 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode, type SyntheticEvent } from 'react';
-import { LEVELS, NAMES, PUZZLES, RULES, rngFrom } from '../shared/rules.ts';
-import { createBoard } from './board.ts';
+import { NAMES, PUZZLES, RULES, rngFrom } from '../shared/rules.ts';
+import { createBoard, type Board as BoardKind } from './board.ts';
 import { Icon } from './icons.tsx';
 import type { Match } from './match.ts';
-import { newCode } from './online.ts';
+import { Home, How, Levels, Settings, Speeds, Tabs, Tiles } from './Pages.tsx';
 import { Puzzle } from './Puzzle.tsx';
 import { beep, soundOn } from './sound.ts';
 
 type M = { m: Match };
-const home = (m: Match) => { if (m.online) location.hash = ''; else m.menu(); };   // main.tsx follows the address in and out of rooms
+const home = (m: Match) => { if (location.hash.length > 1) location.hash = ''; else m.menu(); };   // main.tsx follows the address between screens and rooms
 const useFrame = (m: Match, draw: () => void) => useLayoutEffect(() => { draw(); return m.onFrame(draw); });   // no dependency list: each render brings a fresh draw()
 
 export function App({ m }: M) {
   useSyncExternalStore(m.subscribe, () => m.view);
-  return <>
+  const game = m.mode === 'lobby' || m.mode === 'play' || m.mode === 'end', scored = m.mode === 'play' || m.mode === 'end';
+  return <div id="app" className={game ? 'game' : 'page ' + m.page}>
     <Header m={m} />
-    <Scores m={m} />
-    <main id="stage"><Board m={m} /><Defend m={m} /></main>
-    <Panel m={m} />
+    <main>
+      {scored && <Scores m={m} />}
+      <div id="stage" aria-hidden={!scored}><Board m={m} /><Defend m={m} /></div>
+      <Panel m={m} />
+    </main>
     <p className="sr" role="status">{m.said}</p>
-  </>;
+  </div>;
 }
 
 function Header({ m }: M) {
   const playing = m.mode === 'play', timed = playing || m.mode === 'end';
   return <header>
     <h1>Hexcuse Me</h1>
-    <span id="clock" role="timer" aria-label="Time left" className={playing && m.seconds <= 10 ? 'end' : ''} style={{ visibility: timed ? undefined : 'hidden' }}>{Math.floor(m.seconds / 60)}:{String(m.seconds % 60).padStart(2, '0')}</span>
+    {(m.mode === 'menu' || m.mode === 'practice') && <Tabs page={m.page} />}
+    {timed && <span id="clock" role="timer" aria-label="Time left" className={playing && m.seconds <= 10 ? 'end' : ''}>{Math.floor(m.seconds / 60)}:{String(m.seconds % 60).padStart(2, '0')}</span>}
     <button className="tool" type="button" aria-label="Sound" aria-pressed={soundOn()} onClick={() => m.sound()}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path fill="currentColor" d="M4 9h4l5-4v14l-5-4H4z" /><path d={soundOn() ? 'M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11' : 'M17 9l5 6M22 9l-5 6'} /></svg>
     </button>
@@ -45,11 +49,18 @@ function Scores({ m }: M) {
 }
 
 function Board({ m }: M) {
-  const svg = useRef<SVGSVGElement>(null);
-  useEffect(() => { const board = createBoard(svg.current!); m.ripple = board.ripple; return m.onFrame(dt => board.draw(m, dt)); }, [m]);
-  const press = (e: SyntheticEvent) => { const key = (e.target as Element).closest<SVGElement>('.tile')?.dataset.k; if (key) m.act(key); };
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {                            // the drawn board shows at once, and the 3D one takes over when it's ready
+    let board = createBoard(host.current!), gone = false; const use = (b: BoardKind) => { board.destroy(); board = b; m.ripple = b.ripple; };
+    m.ripple = board.ripple;
+    const back = () => { if (!gone) use(createBoard(host.current!)); };
+    if (m.solid) import('./board3d.ts').then(({ createBoard3d }) => { if (!gone) { const b = createBoard3d(host.current!, back); use(b); } }).catch(() => { /* no 3D here: the drawn board stays */ });
+    const stop = m.onFrame(dt => board.draw(m, dt));
+    return () => { gone = true; stop(); board.destroy(); };
+  }, [m, m.solid]);
+  const press = (e: SyntheticEvent) => { const key = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k; if (key) m.act(key); };
   const type = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(e); } };
-  return <svg id="board" ref={svg} viewBox="-262 -200 524 392" role="group" aria-label="Board of 37 hexes" style={{ '--me': `var(--p${m.seat})` } as CSSProperties} onClick={press} onKeyDown={type} />;
+  return <div id="board" ref={host} role="group" aria-label="Board of 37 hexes" style={{ '--me': `var(--p${m.seat})` } as CSSProperties} onClick={press} onKeyDown={type} />;
 }
 
 function Defend({ m }: M) {
@@ -63,7 +74,7 @@ const View = ({ name, children }: { name: string; children: ReactNode }) => <sec
 
 function Panel({ m }: M) {
   if (m.online && m.online.link !== 'on') return <Trouble m={m} />;
-  if (m.mode === 'menu') return <Menu m={m} />;
+  if (m.mode === 'menu') return m.page === 'how' ? <How /> : m.page === 'settings' ? <Settings m={m} /> : <Home m={m} />;
   if (m.mode === 'lobby') return <Lobby m={m} />;
   if (m.mode === 'practice') return <Practice key={m.kind} m={m} />;
   if (m.mode === 'end') return <Result m={m} />;
@@ -71,29 +82,11 @@ function Panel({ m }: M) {
     <button className="go" type="button" onClick={() => m.setPause(false)}>Keep playing</button><button className="alt" type="button" onClick={() => home(m)}>Leave</button>
   </div></View>;
   if (m.paused) return <View name="pause"><h2>Paused</h2><div className="row">
-    <button className="go" type="button" onClick={() => m.setPause(false)}>Resume</button><button className="alt" type="button" onClick={() => m.menu()}>Quit to menu</button>
+    <button className="go" type="button" onClick={() => m.setPause(false)}>Resume</button><button className="alt" type="button" onClick={() => m.menu()}>Quit</button>
   </div></View>;
   const on = m.me.in ?? m.me.late;
   return on ? <Contest key={`${on.id} ${m.waiting}`} m={m} /> : <Idle m={m} />;
 }
-
-function Menu({ m }: M) {
-  return <View name="menu">
-    <h2>Own the most land in 3 minutes</h2>
-    <ul className="rules">
-      <li>Pick a hex touching your land and solve its puzzle to own it.</li>
-      <li>Two players on one hex get the same puzzle. First to solve it wins.</li>
-      <li>Taller hexes are harder to steal. They sink over time.</li>
-      <li>Land cut off from your star goes dark and scores nothing. Cracked hexes are the weak links.</li>
-    </ul>
-    <Levels m={m} />
-    <div className="row"><button className="go" type="button" onClick={() => m.start()}>Start match</button><button className="alt" type="button" onClick={() => m.practice(0)}>Practise puzzles</button></div>
-    <button className="alt" type="button" onClick={() => { location.hash = newCode(); }}>Play with friends</button>
-  </View>;
-}
-
-const Levels = ({ m }: M) => <fieldset className="seg"><legend>Computer players</legend><div className="row">{LEVELS.map(l =>
-  <label key={l}><input type="radio" name="level" value={l} checked={l === m.level} onChange={() => m.setLevel(l)} /><span>{l[0].toUpperCase() + l.slice(1)}</span></label>)}</div></fieldset>;
 
 function Lobby({ m }: M) {
   const { seats, host } = m.online!, mine = host === m.seat, link = useRef<HTMLInputElement>(null), [copied, setCopied] = useState(false);
@@ -104,12 +97,13 @@ function Lobby({ m }: M) {
   };
   return <View name="lobby">
     <h2>Play with friends</h2>
-    <p className="soft">Send this link. Whoever opens it joins your match.</p>
+    <p className="soft">Send the link, or read out the code.</p>
+    <p className="code"><span className="sr">Code </span>{m.online!.code.toUpperCase()}</p>
     <div className="row link"><input ref={link} readOnly value={location.href} aria-label="Link to this match" onFocus={e => e.target.select()} /><button className="alt" type="button" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button></div>
     <ul className="seats">{seats.map((here, i) => <li key={i} className={`p${i}`}>{NAMES[i]}<span>{i === m.seat ? 'You' : here ? 'Friend' : 'Computer'}</span></li>)}</ul>
     {mine && seats.includes(false) && <Levels m={m} />}
     {!mine && <p role="status">Waiting for {NAMES[host]} to start.</p>}
-    <div className="row">{mine && <button className="go" type="button" onClick={() => m.start()}>Start match</button>}<button className="alt" type="button" onClick={() => home(m)}>Menu</button></div>
+    <div className="row">{mine && <button className="go" type="button" onClick={() => m.start()}>Start match</button>}<button className="alt" type="button" onClick={() => home(m)}>Home</button></div>
   </View>;
 }
 
@@ -123,7 +117,7 @@ function Trouble({ m }: M) {                   // in a room, but not connected t
     asleep: ['This room closed', 'Nothing happened in it for 10 minutes.'],
   }[link as Exclude<typeof link, 'on'>];
   return <View name="pause"><h2 role="status">{title}</h2>{text && <p className="soft">{text}</p>}<div className="row">
-    {!waiting && <button className="go" type="button" onClick={() => m.join(code)}>{link === 'moved' ? 'Play here' : 'Try again'}</button>}<button className="alt" type="button" onClick={() => home(m)}>Menu</button>
+    {!waiting && <button className="go" type="button" onClick={() => m.join(code)}>{link === 'moved' ? 'Play here' : 'Try again'}</button>}<button className="alt" type="button" onClick={() => home(m)}>Home</button>
   </div></View>;
 }
 
@@ -153,28 +147,27 @@ function Practice({ m }: M) {
   const fresh = (n: number) => ({ n, puzzle: z.gen(rng), at: performance.now() });
   const [round, setRound] = useState(() => fresh(0)), [log, setLog] = useState<number[]>([]), [frozen, setFrozen] = useState(false), done = useRef(-1);
   return <View name="practice">
-    <div className="head"><div><b>{z.name}</b><span className="soft">{z.how}</span></div><button className="alt" type="button" onClick={() => m.menu()}>Back</button></div>
-    <div className="row">{PUZZLES.map((o, i) => <button key={i} className="alt" type="button" aria-label={o.name} aria-current={i === kind || undefined} onClick={() => m.practice(i)}
-      style={{ display: 'grid', placeItems: 'center', padding: 4, ...i === kind && { background: 'var(--ink)', color: 'var(--plate)' } }}><Icon type={i} /></button>)}</div>
-    <div><Puzzle key={round.n} type={kind} puzzle={round.puzzle} inert={frozen} submit={a => {
+    <h2>Practise</h2>
+    <div className="row picks">{PUZZLES.map((o, i) => <button key={i} className="alt" type="button" aria-label={o.name} aria-current={i === kind || undefined} onClick={() => m.practice(i)}><Icon type={i} /><span>{o.name}</span></button>)}</div>
+    <div className="card"><p className="ask">{z.how}</p><Puzzle key={round.n} type={kind} puzzle={round.puzzle} inert={frozen} submit={a => {
       if (frozen || done.current === round.n) return 'wait';
       const v = z.judge(round.puzzle, a);
       if (v === 'no') { beep(160); setFrozen(true); setTimeout(() => setFrozen(false), RULES.freeze * 1000); }
       if (v === 'ok') { done.current = round.n; beep(520, 780); setLog([...log, (performance.now() - round.at) / 1000]); setTimeout(() => setRound(fresh(round.n + 1)), 650); }
       return v;
-    }} /></div>
-    <p className="soft">{log.length ? `${log.at(-1)!.toFixed(1)}s. Average ${(log.reduce((s, x) => s + x, 0) / log.length).toFixed(1)}s over ${log.length}.` : 'The target is about 5 seconds.'}</p>
+    }} /><p className="soft">{log.length ? `${log.at(-1)!.toFixed(1)}s. Average ${(log.reduce((s, x) => s + x, 0) / log.length).toFixed(1)}s over ${log.length}.` : 'The target is about 5 seconds.'}</p></div>
   </View>;
 }
 
 function Result({ m }: M) {
-  const { rank, title } = m.result(), { took, duels } = m.me, { online: o } = m, wait = !!o && o.host !== m.seat;
+  const { rank, title } = m.result(), { took, duels, score } = m.me, { online: o, record } = m, wait = !!o && o.host !== m.seat;
   return <View name="end">
     <h2>{title}</h2>
+    {record && <p className="record">New best score: {score}</p>}
     <ul className="bars">{rank.map(p => <li key={p.i} className={`p${p.i}`}>{m.who(p.i)}<span><i style={{ width: `${p.score / rank[0].score * 100}%` }} /></span><b>{p.score}</b></li>)}</ul>
-    <p className="soft">You took {took} hexes. Duels: {duels[0]} won, {duels[1]} lost.</p>
     {wait && <p role="status">Waiting for {NAMES[o.host]} to start another.</p>}
-    <div className="row">{!wait && <button className="go" type="button" onClick={() => m.start()}>Play again</button>}<button className="alt" type="button" onClick={() => home(m)}>Menu</button></div>
-    <ul className="key">{m.times.map((t, i) => t.length > 0 && <li key={i}><Icon type={i} /><span>{PUZZLES[i].name}: {(t.reduce((s, x) => s + x, 0) / t.length).toFixed(1)}s average, {t.length} solved</span></li>)}</ul>
+    <div className="row">{!wait && <button className="go" type="button" onClick={() => m.start()}>Play again</button>}<button className="alt" type="button" onClick={() => home(m)}>Home</button></div>
+    <Tiles of={[['Hexes taken', took], ['Duels won', duels[0], `of ${duels[0] + duels[1]}`]]} />
+    {m.times.some(t => t.length) && <><h3>Your puzzle speed</h3><Speeds of={m.times.map(t => t.length ? t.reduce((s, x) => s + x, 0) / t.length : null)} /></>}
   </View>;
 }

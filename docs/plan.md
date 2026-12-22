@@ -19,8 +19,8 @@ Each part ends with something you can play.
 | **1. Website** | The prototype as a real website, against bots | **Built** |
 | **2. Private match** | Send a link, play friends. Bots fill empty seats | **Built** |
 | **3. 3D board and screens** | The same board in 3D, a dashboard, How to play and Settings | **Built** |
-| 4. Quick play | One button to join strangers | Next |
-| 5. Daily board | The same board for everyone each day, with a result to share. Needs a small database (D1) | |
+| **4. Quick play** | One button to join strangers | **Built** |
+| 5. Daily board | The same board for everyone each day, with a result to share. Needs a small database (D1) | Next |
 
 Before a public launch: a trademark check on the name, and a custom domain.
 
@@ -131,7 +131,7 @@ The first plan had separate `puzzle`, `verdict` and `over` messages. The puzzle 
 - **Forgotten rooms:** a lobby closes after 10 minutes, and a match with nobody watching after 30 seconds, so they don't eat into the free plan.
 - **The room crashes, or a new version is deployed:** that match is lost. Fine for three minutes.
 - **Saved data:** none on the server.
-- **Known limit:** a tampered browser can solve puzzles by itself, because it has to be sent the puzzle to show it. Fine between friends. Think about it again for quick play with strangers (part 4).
+- **Known limit:** a tampered browser can solve puzzles by itself, because it has to be sent the puzzle to show it. Fine between friends. For strangers, see part 4.
 
 ### Tasks
 
@@ -170,3 +170,39 @@ Three.js loads after the page appears. The flat board shows until it is ready, a
 - [x] How to play and Settings. New looks for practice, lobby and results.
 - [x] Checked at 1200, 375 and 360 pixels wide, by click and keyboard, with a forced 3D crash, and online with two players.
 - [ ] Try it on real phones, and in Safari and Firefox.
+
+---
+
+## Part 4: quick play
+
+One button puts you in a match with whoever is online. No link, no name, no account: strangers see each other only as Yellow, Ruby, Cobalt and Jade. The rules of the game didn't change.
+
+**Files**
+
+| File | Job |
+|---|---|
+| `server/queue.ts` | The matchmaker: sends everyone who asks to the room that is filling up |
+| `server/room.ts` | The same rooms, with a quick mode: no host, starts by itself |
+| `server/index.ts` | `/quick` asks the matchmaker, `/quick/<code>` connects to a quick room |
+| `web/online.ts` | `quickPlay()` asks for a room, and asks again if it filled up on the way |
+
+### Decisions
+
+- **When it starts:** 12 seconds after the first person arrives, or 1.5 seconds after the fourth. Computers at Normal level take the empty seats.
+- **Late joiners:** for the first 45 seconds of a match, newcomers take over a computer's seat. After that they get a new room.
+- **Kept apart from friends:** a quick room and a private room with the same code are different rooms, so strangers can't land in a private match.
+- **Dropping out:** your seat stays yours until the match ends, and a reload brings you back to it. A computer plays meanwhile.
+- **Going idle:** after 30 seconds without a tap, a computer plays for you until you press "I'm back". If you never do, the match isn't saved to your results.
+- **Cheats:** five solves in a row averaging under one second gets you removed. Lag can only make you look slower, so a bad connection can't trigger it.
+- **Known limit:** a program that waits a little before each answer still gets through, and someone removed can press Quick play again. Fine with no prizes or rankings. Think about it again before adding either.
+- **Known limit:** there is one matchmaker for the whole world, so players far apart can meet. Splitting it by continent is a small change, worth doing once enough people play.
+
+The numbers are in `LIMITS` at the top of `server/room.ts`.
+
+### Tasks
+
+- [x] The matchmaker and quick rooms, with tests for four strangers, a crowd of 23 at once, late joiners, dropouts and full rooms.
+- [x] Idle players and the cheat check, with a test that a very quick person isn't removed.
+- [x] The button, the waiting screen, and Play again finding a new match.
+- [x] Seven automated players through Cloudflare's own server code: two rooms, a late joiner, a reload and an idle player.
+- [ ] Try it with real strangers on real connections. This needs it online first.

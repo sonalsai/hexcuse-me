@@ -73,3 +73,18 @@ test('both see the result, and the host can start another', async () => {
   const { a, b } = await playing(); run(RULES.seconds * 1000, a, b); expect([a.mode, b.mode]).toEqual(['end', 'end']); expect(a.result().rank.map(p => p.i)).toEqual(b.result().rank.map(p => p.i));
   a.start(); run(100, a, b); expect([a.mode, b.mode]).toEqual(['play', 'play']); expect(b.game.t).toBeLessThan(1);
 });
+
+test('quick play: two strangers press the button, the match starts by itself, and it is saved as quick play', async () => {
+  vi.useFakeTimers(); vi.stubGlobal('WebSocket', FakeSocket); vi.stubGlobal('location', { protocol: 'http:', host: 'test' }); sockets = []; room = new Room(() => performance.now()); room.quick = true;
+  const asked = vi.fn(async () => new Response('abcdef')); vi.stubGlobal('fetch', asked);
+  const saved = new Map<string, string>(); vi.stubGlobal('localStorage', { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => saved.set(k, v) });
+  const go = async (ms: number, ...all: Match[]) => { for (let t = 0; t < ms; t += 100) { await Promise.resolve(); run(100, ...all); } };
+  tab(); const a = new Match(); a.join(''); await go(600, a); expect([a.mode, a.online?.link, a.startsIn]).toEqual(['lobby', 'on', 12]);
+  vi.resetModules(); tab(); const b: Match = new (await import('./match.ts')).Match(); b.join(''); await go(600, a, b); expect(a.online?.seats).toEqual([true, true, false, false]); expect(a.said).toBe('2 of 4 players are here.');
+  sockets[1].end(1006); await go(4000, a, b); expect(b.online).toMatchObject({ link: 'on', seats: [true, true, false, false] }); expect(asked).toHaveBeenCalledTimes(3);   // the line drops on the waiting screen: straight back in
+  await go(8000, a, b); expect([a.mode, b.mode]).toEqual(['play', 'play']);
+  for (let i = 0; i < 4; i++) { await go(9000, a, b); sockets[0].send('{"type":"back"}'); } expect([a.away, b.away]).toEqual([false, true]); b.setPause(true); b.setPause(false); await go(200, a, b); expect(b.away).toBe(false);   // "Keep playing" counts as being back
+  for (let i = 0; i < 8; i++) { a.back(); await go(19_000, a, b); } expect([a.mode, b.mode]).toEqual(['end', 'end']); expect(a.past[0]).toMatchObject({ quick: true, friends: false }); expect(JSON.parse(saved.get('hexcuse-matches')!)).toHaveLength(1);   // not saved for b, who left it to a computer
+  expect(sockets.every(s => s.readyState === 3)).toBe(true);
+  a.start(); await go(600, a); expect([a.mode, a.online?.link]).toEqual(['lobby', 'on']); expect(asked).toHaveBeenCalledTimes(4);   // "Play again" looks for a new match
+});

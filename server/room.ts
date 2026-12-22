@@ -3,16 +3,18 @@ import { Game, RULES, type Level } from '../shared/rules.ts';
 import { BYE, pack, packEvents, parse, type FromRoom } from '../shared/net.ts';
 
 export interface Wire { send(text: string): void; close(code: number, reason: string): void }
-interface Seat { id: string; order: number; wire: Wire | null; lag: number; ping: number; asked: number; heard: number; count: number }   // times in ms. ping: the one still unanswered
+interface Seat { id: string; order: number; wire: Wire | null; lag: number; ping: number; asked: number; heard: number; count: number; acted: number; away: boolean; solves: number[] }   // times in ms. ping: the one still unanswered
 
 const SECOND = 1000;
-export const LIMITS = { join: 5 * SECOND, ping: 2 * SECOND, silent: 8 * SECOND, idle: 600 * SECOND, empty: 30 * SECOND, messages: 40 };
+export const LIMITS = { join: 5 * SECOND, ping: 2 * SECOND, silent: 8 * SECOND, idle: 600 * SECOND, empty: 30 * SECOND, messages: 40,
+  gather: 12 * SECOND, late: 45, away: 30 * SECOND, human: 1 };   // quick play. gather: how long to wait for people. late: seconds into a match when newcomers stop. away: no taps for this long. human: solving 5 in a row faster than this on average, in seconds, isn't
 
 export class Room {
   game: Game | null = null;
+  quick = false;                               // quick play: strangers, no host, starts by itself
   seats: (Seat | null)[] = [null, null, null, null];
   private guests = new Map<Wire, number>();    // connected, but hasn't said "join" yet
-  private began = 0; private order = 0;
+  private began = 0; private order = 0; private opens = 0;   // opens: when a quick match starts
   private seen = ''; private sent = 0;         // the last state sent, and when
   private active: number; private counted: number; private peopled: number;
   private now: () => number;
@@ -20,22 +22,27 @@ export class Room {
   constructor(now: () => number) { this.now = now; this.active = this.counted = this.peopled = now(); }
 
   get playing() { return !!this.game && !this.game.over; }
-  private get host() { return this.seats.reduce((h, s, i) => s?.wire && (h < 0 || s.order < this.seats[h]!.order) ? i : h, -1); }   // whoever has been here longest
+  /** May the matchmaker send someone here? */
+  get free() { return this.seats.filter(s => !s).length > this.guests.size && (!this.game || this.playing && this.game.t < LIMITS.late); }
+  private get host() { return this.quick ? -1 : this.seats.reduce((h, s, i) => s?.wire && (h < 0 || s.order < this.seats[h]!.order) ? i : h, -1); }   // whoever has been here longest
 
   /* ---------- coming and going ---------- */
   open(wire: Wire) { this.guests.set(wire, this.now()); }
 
-  private join(wire: Wire, id: string) {
+  private join(wire: Wire, id: string, back = false) {
     const now = this.now(), { seats } = this;
     this.guests.delete(wire);
     let i = seats.findIndex(s => s?.id === id);                 // your own seat, or an empty one, or one whose owner dropped out
-    if (i < 0) i = seats.indexOf(null);
-    if (i < 0) i = seats.findIndex(s => !s!.wire);
+    if (i < 0 && back) return wire.close(BYE.asleep, 'gone');
+    if (i < 0) i = this.quick && this.game && !this.playing ? -1 : seats.indexOf(null);
+    if (i < 0 && !this.quick) i = seats.findIndex(s => !s!.wire);
     if (i < 0) return wire.close(BYE.full, 'full');
+    if (this.quick && !seats.some(s => s?.wire)) this.opens = now + LIMITS.gather;
     const old = seats[i], mine = old?.id === id ? old : null;
     mine?.wire?.close(BYE.moved, 'moved');
-    seats[i] = { id, order: mine?.order ?? ++this.order, wire, lag: 0, ping: 0, asked: 0, heard: now, count: 0 };
+    seats[i] = { id, order: mine?.order ?? ++this.order, wire, lag: 0, ping: 0, asked: 0, heard: now, count: 0, acted: now, away: false, solves: mine?.solves ?? [] };
     this.active = now;
+    if (seats.every(s => s?.wire)) this.opens = Math.min(this.opens, now + 1.5 * SECOND);   // all here: just long enough to see it
     if (this.playing) { this.advance(); this.game!.seat(i, true); }
     this.lobby();
     if (this.playing) this.state(true);
@@ -54,12 +61,13 @@ export class Room {
   /* ---------- messages ---------- */
   message(wire: Wire, raw: unknown) {
     const m = parse(raw); if (!m) return;
-    if (m.type === 'join') { if (this.guests.has(wire)) this.join(wire, m.id); return; }
+    if (m.type === 'join') { if (this.guests.has(wire)) this.join(wire, m.id, m.back); return; }
     const i = this.seatOf(wire), s = this.seats[i], now = this.now();
     if (!s || ++s.count > LIMITS.messages) return;
     s.heard = now;
     if (m.type === 'pong') { if (m.n === s.ping) { const rtt = now - s.ping; s.lag = s.lag ? s.lag * 0.7 + rtt * 0.3 : rtt; s.ping = 0; } return; }
-    this.active = now;
+    this.active = s.acted = now;
+    if (s.away) { s.away = false; if (this.playing) { this.advance(); this.game!.seat(i, true); } this.lobby(); }
     if (m.type === 'start') { if (i === this.host && !this.playing) this.start(m.level); return; }
     if (!this.playing) return;
     this.advance();
@@ -69,14 +77,18 @@ export class Room {
     if (m.type === 'defend') { const c = g.calls(i).find(c => c.id === m.contest); if (c) g.defend(i, c); }
     if (m.type === 'answer') {
       const on = p.late ?? p.in;
-      if (on?.id === m.contest && Array.isArray(m.answer) === on.type > 0 && (on.type !== 4 || (m.answer as number[]).length === 5)) g.answer(i, m.answer, s.lag / SECOND);
+      if (on?.id === m.contest && Array.isArray(m.answer) === on.type > 0 && (on.type !== 4 || (m.answer as number[]).length === 5)) {
+        const e = p.late ? undefined : p.in?.who.get(i);
+        if (g.answer(i, m.answer, s.lag / SECOND) === 'ok' && e && this.quick) s.solves = [...s.solves.slice(-4), g.t - e.start];
+        if (s.solves.length === 5 && s.solves.reduce((a, b) => a + b) < 5 * LIMITS.human) { s.id = ''; this.drop(wire); wire.close(BYE.fast, 'too fast'); return; }   // a program is playing. Lag only makes people look slower, so it can't get anyone removed
+      }
     }
     this.state();
   }
 
   private start(level: Level) {
     this.game = new Game({ seed: crypto.getRandomValues(new Uint32Array(1))[0], level, humans: this.seats.flatMap((s, i) => s?.wire ? [i] : []), hold: RULES.lag });
-    this.began = this.now();
+    this.began = this.now(); for (const s of this.seats) if (s) s.acted = this.began;
     this.state(true);
   }
 
@@ -91,6 +103,8 @@ export class Room {
       if (now - s.heard > LIMITS.silent) { const { wire } = s; this.drop(wire); wire.close(1001, 'silent'); }   // phones often vanish without saying goodbye
       else if (!s.ping && now - s.asked >= LIMITS.ping) { s.ping = s.asked = now; this.tell(s, { type: 'ping', n: now }); }
     }
+    if (this.quick && !this.game && now >= this.opens && seats.some(s => s?.wire)) this.start('normal');
+    if (this.quick && this.playing) seats.forEach((s, i) => { if (s?.wire && !s.away && now - s.acted > LIMITS.away) { s.away = true; this.advance(); this.game!.seat(i, false); this.lobby(); } });   // a computer plays until they're back
     if (this.playing) { this.advance(); this.state(); this.active = now; }
     else if (now - this.active > LIMITS.idle) for (const s of seats) if (s?.wire) { const { wire } = s; this.drop(wire); wire.close(BYE.asleep, 'asleep'); }
     if (seats.some(s => s?.wire) || this.guests.size) this.peopled = now;
@@ -102,8 +116,8 @@ export class Room {
   /* ---------- telling everyone ---------- */
   private tell(s: Seat, m: FromRoom) { try { s.wire?.send(JSON.stringify(m)); } catch { /* it's closing, and drop() follows */ } }
   private lobby() {
-    const seats = this.seats.map(s => !!s?.wire), { host, playing } = this;
-    this.seats.forEach((s, you) => { if (s) this.tell(s, { type: 'lobby', seats, you, host, playing }); });
+    const seats = this.seats.map(s => !!s?.wire && !s.away), { host, playing } = this, wait = this.quick && !this.game ? Math.max(0, this.opens - this.now()) : undefined;
+    this.seats.forEach((s, you) => { if (s) this.tell(s, { type: 'lobby', seats, you, host, playing, wait }); });
   }
   private state(force = false) {               // when something changed, and once a second to keep the clocks together
     const g = this.game!, seen = JSON.stringify(pack(g, -1, RULES.lag)), now = this.now();

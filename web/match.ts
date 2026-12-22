@@ -3,7 +3,7 @@ import { Game, LEVELS, PUZZLES, RULES, type Answer, type Contest, type GameEvent
 import { unpack, type FromRoom } from '../shared/net.ts';
 import { calm, read, save } from './browser.ts';
 import { forget, past, remember, type Played } from './history.ts';
-import { connect, type Link, type Online } from './online.ts';
+import { connect, quickPlay, type Link, type Online } from './online.ts';
 import { beep, toggleSound } from './sound.ts';
 
 const demo = () => new Game({ humans: [], level: 'normal' });   // the bots playing behind the menu
@@ -15,7 +15,7 @@ export class Match {
   game = demo();
   mode: 'menu' | 'practice' | 'lobby' | 'play' | 'end' = 'menu';
   seat = 0;                                    // which player I am
-  online: { code: string; link: Link; seats: boolean[]; host: number } | null = null;   // the room I'm in, if any
+  online: { code: string; link: Link; seats: boolean[]; host: number; starts?: number } | null = null;   // the room I'm in, if any. No code: quick play, which starts by itself
   page: Page = 'home';                         // which menu screen
   past: Played[] = past();                     // finished matches, newest first
   record = false;                              // was the last match my best score?
@@ -40,7 +40,10 @@ export class Match {
   get seconds() { return Math.ceil(RULES.seconds - this.game.t); }
   get frozen() { const { t } = this.game, on = this.me.in ?? this.me.late; return t < this.me.frozen || (on?.id === this.ice.id && t < this.ice.until); }
   get waiting() { const e = this.me.in?.who.get(this.seat); return !!e && this.game.t < e.start; }
-  get call(): Contest | undefined { return this.mode === 'play' && !this.paused ? this.game.calls(this.seat)[0] : undefined; }
+  get quick() { return this.online?.code === ''; }
+  get away() { return this.mode === 'play' && this.quick && !this.online!.seats[this.seat]; }   // I stopped tapping, and a computer is playing for me
+  get startsIn() { return Math.max(0, Math.ceil(((this.online?.starts ?? 0) - performance.now()) / 1000)); }
+  get call(): Contest | undefined { return this.mode === 'play' && !this.paused && !this.away ? this.game.calls(this.seat)[0] : undefined; }
   get left() {                                 // how much of my countdown is left, from 1 to 0
     const { t } = this.game, { in: c, late } = this.me, e = c?.who.get(this.seat);
     return Math.max(0, e ? (t < e.start ? 1 : (e.end - t) / (e.end - e.start)) : late ? (late.until - t) / RULES.late : 0);
@@ -59,12 +62,14 @@ export class Match {
   show(page: Page) { if (this.mode !== 'menu' && this.mode !== 'practice') this.menu(); this.page = page; if (page === 'practice') this.practice(this.kind); else { this.mode = 'menu'; this.refresh(); } }
   clear() { forget(); this.past = []; this.refresh(true); }
   practice(kind: number) { this.mode = 'practice'; this.kind = kind; this.refresh(); }
-  join(code: string) {                         // go into a match room
+  join(code: string) {                         // go into a friend's match room, or without a code, one with strangers
     this.menu(); this.mode = 'lobby'; this.round = 0; this.online = { code, link: 'joining', seats: [false, false, false, false], host: -1 };
-    this.net = connect(code, m => this.receive(m), link => { this.online!.link = link; this.refresh(); });
+    const hear = (m: FromRoom) => this.receive(m), changed = (link: Link) => { this.online!.link = link; this.refresh(); };
+    this.net = code ? connect(code, hear, changed) : quickPlay(hear, changed);
     this.refresh();
   }
-  start() { if (this.net) this.net.send({ type: 'start', level: this.level }); else this.begin(new Game({ level: this.level })); }
+  back() { this.net?.send({ type: 'back' }); }
+  start() { if (this.quick) this.join(''); else if (this.net) this.net.send({ type: 'start', level: this.level }); else this.begin(new Game({ level: this.level })); }
   private begin(g: Game) {
     this.game = g; this.mode = 'play'; this.paused = false; this.last = 'Pick a hex with a white edge.'; this.times = PUZZLES.map(() => []); this.sent = 0;
     beep(440, 660); this.refresh();
@@ -74,6 +79,7 @@ export class Match {
   sound() { toggleSound(); this.refresh(true); }
   setPause(on: boolean) {
     if (this.mode !== 'play' || this.paused === on) return;
+    if (!on && this.away) this.back();
     this.paused = on;                          // friends can't be paused, so online this only asks whether you want to go
     if (on && !this.net && this.me.in) { this.game.leave(this.seat); this.last = 'Pick a hex to carry on.'; }
     this.refresh();
@@ -92,7 +98,7 @@ export class Match {
     this.refresh();
   }
   leave() {
-    if (this.mode !== 'play' || !this.me.in) return;
+    if (this.mode !== 'play' || !this.me.in || this.away) return;
     if (this.net) this.net.send({ type: 'leave' }); else this.game.leave(this.seat);
     this.last = 'Pick another hex.'; this.refresh();
   }
@@ -118,13 +124,14 @@ export class Match {
   }
   private receive(m: FromRoom) {
     if (m.type === 'lobby') {
-      const { you, seats, host, playing } = m, o = this.online!;
+      const { you, seats, host, playing, wait } = m, o = this.online!;
       if (this.mode === 'play' && !playing) { this.mode = 'lobby'; this.game = demo(); }   // the match ended while I was away
       if (this.mode === 'play') seats.forEach((here, i) => { if (i !== you && here !== o.seats[i]) this.said = this.last = this.game.players[i].name + (here ? ' joined.' : ' dropped out. A computer plays on.'); });
-      this.seat = you; Object.assign(o, { seats, host });
+      if (this.mode === 'lobby' && this.quick) { const n = seats.filter(Boolean).length; if (n !== o.seats.filter(Boolean).length) { this.said = n === 1 ? 'You are the first one here.' : `${n} of 4 players are here.`; if (n > 1) beep(440); } }
+      this.seat = you; Object.assign(o, { seats, host, starts: wait === undefined ? undefined : performance.now() + wait });
     }
     if (m.type === 'state') {
-      if (m.match !== this.round) { this.round = m.match; this.begin(new Game({ humans: [] })); }
+      if (m.match !== this.round) { this.round = m.match; this.begin(new Game({ humans: [] })); if (m.t > 2) this.last = 'You took over from a computer. Pick a hex with a white edge.'; }
       const events = unpack(this.game, m, this.seat), e = this.me.in?.who.get(this.seat); if (e) this.began = e.start;
       if (this.mode === 'play') { events.forEach(e => this.hear(e)); if (this.game.over) this.finish(); }
     }
@@ -144,10 +151,10 @@ export class Match {
     for (const f of this.frames) f(dt);
   }
   private finish() {
-    this.mode = 'end'; const { title, won, rank } = this.result(), { score, took, duels } = this.me;
-    this.record = this.past.length > 0 && score > Math.max(...this.past.map(p => p.score));
-    remember({ at: Date.now(), place: 1 + rank.filter(p => p.score > score).length, score, took, duels: [...duels], friends: !!this.net, level: this.level, times: this.times.map(t => [t.length, t.reduce((s, x) => s + x, 0)]) });
-    this.past = past();
+    const { away } = this; this.mode = 'end'; const { title, won, rank } = this.result(), { score, took, duels } = this.me;
+    this.record = !away && this.past.length > 0 && score > Math.max(...this.past.map(p => p.score));
+    if (!away) remember({ at: Date.now(), place: 1 + rank.filter(p => p.score > score).length, score, took, duels: [...duels], friends: !!this.net && !this.quick, ...this.quick && { quick: true }, level: this.level, times: this.times.map(t => [t.length, t.reduce((s, x) => s + x, 0)]) });
+    this.past = past(); if (this.quick) { this.net!.close(); this.net = undefined; }   // strangers don't play again together
     this.said = title; beep(...(won ? [523, 659, 784] : [330, 262]));
   }
   private hear(e: GameEvent) {
@@ -169,7 +176,7 @@ export class Match {
   }
   private refresh(force = false) {             // the countdown bars move every frame and use onFrame instead
     const { in: c, late } = this.me;
-    const view = JSON.stringify([this.mode, this.page, this.solid, this.online, this.seat, this.paused, this.kind, this.level, this.last, this.said, this.seconds, this.game.players.map(p => p.score), c?.id, c?.duel, this.waiting, this.rivals, late?.id, this.frozen, this.call?.id]) + (force ? performance.now() : '');
+    const view = JSON.stringify([this.mode, this.page, this.solid, this.online, this.startsIn, this.seat, this.paused, this.kind, this.level, this.last, this.said, this.seconds, this.game.players.map(p => p.score), c?.id, c?.duel, this.waiting, this.rivals, late?.id, this.frozen, this.call?.id]) + (force ? performance.now() : '');
     if (view === this.view) return;
     this.view = view; for (const f of this.views) f();
   }

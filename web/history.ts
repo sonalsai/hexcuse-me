@@ -3,7 +3,7 @@ import { LEVELS, PUZZLES, type Level } from '../shared/rules.ts';
 import { read, save } from './browser.ts';
 
 export interface Played {
-  at: number; place: number; score: number; took: number; duels: [won: number, lost: number]; friends: boolean; level: Level;
+  at: number; place: number; score: number; took: number; duels: [won: number, lost: number]; friends: boolean; quick?: boolean; level: Level;
   times: [solved: number, seconds: number][];  // by puzzle
 }
 const KEEP = 200;

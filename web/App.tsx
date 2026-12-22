@@ -75,7 +75,7 @@ const View = ({ name, children }: { name: string; children: ReactNode }) => <sec
 function Panel({ m }: M) {
   if (m.online && m.online.link !== 'on') return <Trouble m={m} />;
   if (m.mode === 'menu') return m.page === 'how' ? <How /> : m.page === 'settings' ? <Settings m={m} /> : <Home m={m} />;
-  if (m.mode === 'lobby') return <Lobby m={m} />;
+  if (m.mode === 'lobby') return m.quick ? <Finding m={m} /> : <Lobby m={m} />;
   if (m.mode === 'practice') return <Practice key={m.kind} m={m} />;
   if (m.mode === 'end') return <Result m={m} />;
   if (m.paused && m.online) return <View name="pause"><h2>Leave this match?</h2><p className="soft">It carries on without you, and a computer takes your place.</p><div className="row">
@@ -84,6 +84,7 @@ function Panel({ m }: M) {
   if (m.paused) return <View name="pause"><h2>Paused</h2><div className="row">
     <button className="go" type="button" onClick={() => m.setPause(false)}>Resume</button><button className="alt" type="button" onClick={() => m.menu()}>Quit</button>
   </div></View>;
+  if (m.away) return <View name="pause"><h2 role="status">Still there?</h2><p className="soft">A computer is playing for you.</p><div className="row"><button className="go" type="button" autoFocus onClick={() => m.back()}>I'm back</button></div></View>;
   const on = m.me.in ?? m.me.late;
   return on ? <Contest key={`${on.id} ${m.waiting}`} m={m} /> : <Idle m={m} />;
 }
@@ -107,17 +108,29 @@ function Lobby({ m }: M) {
   </View>;
 }
 
+function Finding({ m }: M) {                   // quick play, before the match starts
+  const { seats } = m.online!, all = seats.every(Boolean), left = m.startsIn;
+  return <View name="lobby">
+    <h2>{all ? 'Everyone is here' : 'Finding players'}</h2>
+    <p className="count" role="timer" aria-label="Seconds until the match starts">{left}</p>
+    <p className="soft">{all ? 'The match is about to start.' : 'The match starts when four people are here or the clock runs out. Computers take the empty seats.'}</p>
+    <ul className="seats">{seats.map((here, i) => <li key={i} className={`p${i}`}>{NAMES[i]}<span>{i === m.seat ? 'You' : here ? 'Player' : 'Waiting'}</span></li>)}</ul>
+    <button className="alt" type="button" onClick={() => home(m)}>Cancel</button>
+  </View>;
+}
+
 function Trouble({ m }: M) {                   // in a room, but not connected to it
-  const { link, code } = m.online!, waiting = link === 'joining' || link === 'lost';
+  const { link, code } = m.online!, { quick } = m, waiting = link === 'joining' || link === 'lost';
   const [title, text] = {
-    joining: ['Joining the match', ''],
+    joining: [quick ? 'Finding players' : 'Joining the match', ''],
     lost: ['Connection lost', m.mode === 'play' ? 'Trying again. A computer is playing for you until you are back.' : 'Trying again.'],
     full: ['This match is full', 'Four people are already playing.'],
     moved: ['Open in another tab', 'You are playing this match in another tab.'],
-    asleep: ['This room closed', 'Nothing happened in it for 10 minutes.'],
+    asleep: quick ? ['This match is over', 'You were away too long.'] : ['This room closed', 'Nothing happened in it for 10 minutes.'],
+    fast: ['You were removed', 'Your answers came in faster than a person can solve them.'],
   }[link as Exclude<typeof link, 'on'>];
   return <View name="pause"><h2 role="status">{title}</h2>{text && <p className="soft">{text}</p>}<div className="row">
-    {!waiting && <button className="go" type="button" onClick={() => m.join(code)}>{link === 'moved' ? 'Play here' : 'Try again'}</button>}<button className="alt" type="button" onClick={() => home(m)}>Home</button>
+    {!waiting && link !== 'fast' && <button className="go" type="button" onClick={() => m.join(code)}>{link === 'moved' ? 'Play here' : quick ? 'Find a new match' : 'Try again'}</button>}<button className="alt" type="button" onClick={() => home(m)}>Home</button>
   </div></View>;
 }
 
@@ -160,7 +173,7 @@ function Practice({ m }: M) {
 }
 
 function Result({ m }: M) {
-  const { rank, title } = m.result(), { took, duels, score } = m.me, { online: o, record } = m, wait = !!o && o.host !== m.seat;
+  const { rank, title } = m.result(), { took, duels, score } = m.me, { online: o, record } = m, wait = !!o && !m.quick && o.host !== m.seat;
   return <View name="end">
     <h2>{title}</h2>
     {record && <p className="record">New best score: {score}</p>}

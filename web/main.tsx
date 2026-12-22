@@ -16,9 +16,9 @@ addEventListener('keydown', e => {
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && !m.online) m.setPause(true); });
 
-const route = () => {                          // the end of the address names a room (/#abc234) or a screen (/#how)
+const route = () => {                          // the end of the address names a room (/#abc234), quick play (/#quick) or a screen (/#how)
   const here = location.hash.slice(1).toLowerCase();
-  if (!ROOM_CODE.test(here)) m.show(PAGES.find(p => p === here) ?? 'home'); else if (m.online?.code !== here) m.join(here);
+  if (here === 'quick') { if (!m.quick) m.join(''); } else if (!ROOM_CODE.test(here)) m.show(PAGES.find(p => p === here) ?? 'home'); else if (m.online?.code !== here) m.join(here);
   scrollTo(0, 0);
 };
 addEventListener('hashchange', route); route();

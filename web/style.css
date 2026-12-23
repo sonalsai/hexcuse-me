@@ -240,10 +240,15 @@ a:focus-visible{outline:3px solid #fff;outline-offset:-3px;border-radius:10px}
 kbd{display:inline-block;min-width:34px;text-align:center;font:500 14px Rubik,sans-serif;color:var(--ink);background:var(--raise);border-radius:7px;padding:4px 9px;box-shadow:0 2px 0 #0c0411}
 .switch{display:flex;align-items:center;gap:16px;color:var(--soft);cursor:var(--hand);min-height:44px}
 .switch span{flex:1}
-.switch input{appearance:none;flex:none;width:52px;height:30px;margin:0;border-radius:15px;background:#7a6289;position:relative;cursor:var(--hand);transition:background .15s}
-.switch input::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:translate .15s}
-.switch input:checked{background:var(--p3)}.switch input:checked::after{translate:22px}
-.switch input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+/* Two empty cells of the board, and a piece that moves between them. On: it takes the player's colour, or yellow, and gets a star like a base */
+.switch input{--k:var(--c,var(--p0));--kl:var(--l,#a87a08);--kr:var(--r,#d9a51a);appearance:none;flex:none;width:56px;height:32px;margin:0;background:#0f0615;clip-path:polygon(14px 0,28px 8px,42px 0,56px 8px,56px 24px,42px 32px,28px 24px,14px 32px,0 24px,0 8px);position:relative;cursor:var(--hand);transition:background .2s}
+.switch input:not(:checked){--k:#8c69a9;--kl:#563b6c;--kr:#6d4f86}
+.card .switch input:not(:checked){background:var(--raise)}   /* the cards are as dark as an empty cell */
+.switch input::before,.switch input::after{content:"";position:absolute;left:3px;top:5px;width:22px;height:25px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:linear-gradient(90deg,var(--kl) 50%,var(--kr) 50%);transition:translate .2s cubic-bezier(.3,1.4,.6,1)}
+.switch input::after{top:2px;background:var(--k)}
+.switch input:checked{background:color-mix(in srgb,var(--k) 38%,#0f0615)}.switch input:checked::before,.switch input:checked::after{translate:28px}
+.switch input:checked::after{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-18 -18 36 36'%3E%3Cpath d='M0-17L5-6 17-5 8 3 11 15 0 9-11 15-8 3-17-5-5-6Z' fill='%231d0e27'/%3E%3C/svg%3E") center/14px no-repeat var(--k)}
+.switch:has(:focus-visible){outline:3px solid #fff;outline-offset:2px;border-radius:10px}   /* around the whole row, because the cells' outline is cut off */
 .danger{background:#a8262b}
 .record{justify-self:start;font-weight:700;color:var(--p0)}
 .picks button{display:grid;justify-items:center;gap:3px;padding:8px 2px;font-size:12px;font-weight:500;line-height:1.15;align-content:start}

@@ -5,5 +5,7 @@ export const ICONS = [
   'M5 18v-2M12 18v-6M19 18V7',
   'M12 12h.01M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13',
   'M3 9h7a5 5 0 0 1 5 5v7M3 5v8M11 21h8',
+  'M5 19 19 5M9.5 5H19v9.5',
+  'M12 7v12M12 11C10 4 3 4 4 9c.6 3 4 4 8 3M12 11c2-7 9-7 8-2-.6 3-4 4-8 3M12 12c-5 0-6 3-5 5s4 2 5-2M12 12c5 0 6 3 5 5s-4 2-5-2',
 ];
 export const Icon = ({ type }: { type: number }) => <svg className="i" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[type]} /></svg>;

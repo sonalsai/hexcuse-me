@@ -165,7 +165,7 @@ export const How = () => <section id="panel" data-view="how" aria-label="How to 
     <li><Swatch look="dark" /><span><b>Dark</b>Cut off from its star. Scores nothing.</span></li>
     <li><Swatch look="gem" /><span><b>Diamond</b>The middle hex, worth {RULES.diamond} points.</span></li>
   </ul></div>
-  <div className="card"><h3>The five puzzles</h3><ul className="legend">{PUZZLES.map((z, i) => <li key={i}><Icon type={i} /><span><b>{z.name}</b>{z.how}</span></li>)}</ul><a className="alt" href="#practice">Practise them</a></div>
+  <div className="card"><h3>The seven puzzles</h3><ul className="legend">{PUZZLES.map((z, i) => <li key={i}><Icon type={i} /><span><b>{z.name}</b>{z.how}</span></li>)}</ul><a className="alt" href="#practice">Practise them</a></div>
   <div className="card"><h3>Keys</h3><dl className="keys"><dt><kbd>Tab</kbd></dt><dd>Move between hexes</dd><dt><kbd>Enter</kbd></dt><dd>Pick a hex</dd><dt><kbd>D</kbd></dt><dd>Defend</dd><dt><kbd>Esc</kbd></dt><dd>Leave a puzzle</dd></dl></div>
 </section>;
 

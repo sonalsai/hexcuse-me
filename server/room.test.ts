@@ -5,7 +5,7 @@ import { LIMITS, Room } from './room.ts';
 
 type Msg<T extends FromRoom['type']> = Extract<FromRoom, { type: T }>;
 const triples = [0, 1, 2, 3].flatMap(a => [1, 2, 3, 4].flatMap(b => [2, 3, 4, 5].map(c => [a, b, c]))).filter(([a, b, c]) => a < b && b < c);
-const solve = (c: { type: number; puzzle?: any }): Answer => [c.puzzle.odd, triples.find(a => c.type === 1 && SUM.judge(c.puzzle, a) === 'ok'), c.puzzle.want, c.puzzle.seq, c.puzzle.cells?.map((x: { right: number }) => x.right)][c.type];
+const solve = (c: { type: number; puzzle?: any }): Answer => [c.puzzle.odd, triples.find(a => c.type === 1 && SUM.judge(c.puzzle, a) === 'ok'), c.puzzle.want, c.puzzle.seq, c.puzzle.cells?.map((x: { right: number }) => x.right), c.puzzle.arrows?.map((x: { at: number }) => x.at), c.puzzle.spots][c.type];
 
 /** A room, a clock we control, and players whose messages take `lag` ms for the round trip. */
 function setup() {
@@ -167,7 +167,7 @@ test('the host chooses how many can play: the rest are turned away, and nobody l
 });
 
 test('every answer to every puzzle fits through the message check, whatever the difficulty', () => {
-  for (const puzzles of ['easy', 'normal', 'hard'] as const) for (const kind of [0, 1, 2, 3, 4]) {
+  for (const puzzles of ['easy', 'normal', 'hard'] as const) for (const kind of [0, 1, 2, 3, 4, 5, 6]) {
     const { room, player, wait, calm } = setup(), a = player('ann'); a.setup = { ...STANDARD, kinds: [kind], puzzles }; a.join(); a.say({ type: 'start' }); calm(); a.say({ type: 'pick', tile: '-2,2' });
     const c = a.game.players[0].in!, triple = [0, 1, 2, 3, 4, 5].flatMap(x => [0, 1, 2, 3, 4, 5].flatMap(y => [0, 1, 2, 3, 4, 5].map(z => [x, y, z]))).find(t => kind === 1 && SUM.judge(c.puzzle, t) === 'ok');
     a.say({ type: 'answer', contest: c.id, answer: kind === 1 ? triple! : solve(c) }); wait(300); expect(room.game!.players[0].took).toBe(1);

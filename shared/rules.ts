@@ -41,6 +41,9 @@ export interface Sum { dice: number[]; sum: number }
 export interface Order { dots: number[]; want: number[]; spots?: number[][] }   // spots: where each dot sits, if not laid out like a die
 export interface Echo { seq: number[] }
 export interface Pipe { cells: { y: number; x: number; bend: boolean; turn: number; right: number }[]; from: number; to: number }
+export interface Arrow { at: number; way: number }   // at: its place in 3 rows of 4. way: a side, like the pipes
+export interface Fly { arrows: Arrow[] }
+export interface Wings { rows: number; given: number; spots: number[] }   // places on the right wing, 3 to a row, counted from the body outwards. The left wing shows them all, the right one only `given`
 export type Answer = number | number[];
 interface Kind<P, A extends Answer> { name: string; how: string; gen(r: Rng, level?: Level): P; judge(puzzle: P, answer: A): Verdict }
 
@@ -124,8 +127,41 @@ export const PIPE: Kind<Pipe, number[]> = {
   },
   judge: (p, a) => flow(p, a).done ? 'ok' : 'part',
 };
+/** The first arrow in this one's way, if there is one. */
+export const blocker = (arrows: Arrow[], { at, way }: Arrow) => {
+  let y = at >> 2, x = at % 4;
+  for (;;) {
+    y += STEP[way][0]; x += STEP[way][1]; if (y < 0 || y > 2 || x < 0 || x > 3) return;
+    const hit = arrows.find(a => a.at === y * 4 + x); if (hit) return hit;
+  }
+};
+export const FLY: Kind<Fly, number[]> = {
+  name: 'Fly Away', how: 'Tap arrows with a clear way out',
+  gen: (r, level = 'normal') => {              // laid down backwards: each new arrow can leave while the earlier ones are all still there, so the list is always one way to do it. At most two are free at the start, or tapping anything would work too often
+    for (;;) {
+      const arrows: Arrow[] = [], order = shuffle(r, Array.from({ length: 12 }, (_, i) => i));
+      for (const at of order) { const ways = [0, 1, 2, 3].filter(way => !blocker(arrows, { at, way })); if (ways.length && arrows.length < { easy: 5, normal: 7, hard: 8 }[level]) arrows.unshift({ at, way: pick(r, ways) }); }
+      if (arrows.filter(a => !blocker(arrows, a)).length <= 2) return { arrows };
+    }
+  },
+  judge: (p, a) => {
+    let left = p.arrows;
+    for (const at of a) { const arrow = left.find(x => x.at === at); if (!arrow || blocker(left, arrow)) return 'no'; left = left.filter(x => x !== arrow); }
+    return left.length ? 'part' : 'ok';
+  },
+};
+export const WINGS: Kind<Wings, number[]> = {
+  name: 'Butterfly', how: 'Make both wings match',
+  gen: (r, level = 'normal') => {              // one spot is given, off the middle column, so it shows that the wing is turned over and not copied. A picture that looks the same both ways would hide that
+    for (;;) {
+      const rows = level === 'hard' ? 4 : 3, [given, ...spots] = shuffle(r, Array.from({ length: rows * 3 }, (_, i) => i)).slice(0, { easy: 4, normal: 5, hard: 6 }[level]), all = [given, ...spots];
+      if (given % 3 !== 1 && all.some(i => !all.includes(i + 2 - i % 3 * 2))) return { rows, given, spots };
+    }
+  },
+  judge: (p, a) => a.length < p.spots.length ? 'part' : a.length === p.spots.length && p.spots.every(i => a.includes(i)) ? 'ok' : 'no',   // only once they're all down, so tapping about tells you nothing
+};
 // A hex's `type` is its place in this list. Puzzle and answer always come from the same entry.
-export const PUZZLES: Kind<any, any>[] = [ODD, SUM, ORDER, ECHO, PIPE];
+export const PUZZLES: Kind<any, any>[] = [ODD, SUM, ORDER, ECHO, PIPE, FLY, WINGS];
 const ALL = PUZZLES.map((_, i) => i);
 export const STANDARD: Setup = { players: 4, radius: RULES.radius, seconds: RULES.seconds, kinds: ALL, puzzles: 'normal', bots: NAMES.map(() => true), level: 'easy' };
 /** Checks a setup from outside: a friend's message, or this browser's storage. */
@@ -134,7 +170,7 @@ export function setupOf(v: any): Setup | null {
   const kinds = ALL.filter(k => v.kinds.includes(k));
   return kinds.length ? { players: v.players, radius: v.radius, seconds: v.seconds, kinds, puzzles: v.puzzles, bots: v.bots, level: v.level } : null;
 }
-const progress = (type: number, puzzle: any, a: Answer) => typeof a === 'number' ? 0 : Math.floor(5 * (type === 4 ? flow(puzzle, a).lit.length / puzzle.cells.length : a.length / (type === 1 ? 3 : (puzzle.want ?? puzzle.seq).length)));   // in fifths
+const progress = (type: number, puzzle: any, a: Answer) => typeof a === 'number' ? 0 : Math.floor(5 * (type === 4 ? flow(puzzle, a).lit.length / puzzle.cells.length : a.length / (type === 1 ? 3 : (puzzle.want ?? puzzle.seq ?? puzzle.arrows ?? puzzle.spots).length)));   // in fifths
 
 /* ---------- the match ---------- */
 export interface Tile {
@@ -185,7 +221,7 @@ export class Game {
     const R = this.radius, types = kinds ?? ALL, slow = BOTS.slow[level ?? 'easy'] * BOTS.puzzles[puzzles];
     for (let r = -R; r <= R; r++) for (let q = -R; q <= R; q++) if (Math.abs(q + r) <= R)
       this.tiles.set(q + ',' + r, { key: q + ',' + r, q, r, type: -1, near: [], owner: null, base: false, diamond: !q && !r, since: 0, shield: 0, live: true, bridge: false });
-    const used = [0, 0, 0, 0, 0];
+    const used = ALL.map(() => 0);
     for (const x of this.tiles.values()) {     // no two neighbours share a puzzle (unless the host left too few), and all of them turn up about equally
       x.near = NEAR.map(([a, b]) => this.tiles.get((x.q + a) + ',' + (x.r + b))).filter(n => n !== undefined);
       const beside = types.map(k => x.near.filter(n => n.type === k).length), few = Math.min(...beside), ok = types.filter((_, i) => beside[i] === few), least = Math.min(...ok.map(k => used[k]));

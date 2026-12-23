@@ -8,7 +8,7 @@ import { connect, midDaily, playDaily, quickPlay, type Link, type Online } from 
 import { beep, toggleSound } from './sound.ts';
 
 const demo = (room?: Match['online']) => new Game({ ...room?.setup, humans: [], bots: room?.setup?.bots.map((b, i) => b || room.seats[i]), level: 'normal' });   // the bots playing behind the menu, and behind a room, on the board and in the seats that will be used
-const lastSetup = () => { try { return setupOf(JSON.parse(read('room') ?? 'null')); } catch { return null; } };
+const lastSetup = () => { try { return setupOf(JSON.parse(read('setup') ?? 'null')); } catch { return null; } };
 
 export const PAGES = ['home', 'daily', 'practice', 'how', 'settings'] as const;
 export type Page = typeof PAGES[number];
@@ -88,7 +88,7 @@ export class Match {
     return true;
   }
   configure(part: Partial<Setup>) {            // the host changes the room's settings
-    const o = this.online!; o.setup = { ...o.setup!, ...part }; save('room', JSON.stringify(o.setup));
+    const o = this.online!; o.setup = { ...o.setup!, ...part }; save('setup', JSON.stringify(o.setup));
     this.net!.send({ type: 'setup', setup: o.setup }); this.game = demo(o); this.refresh();
   }
   setBot(i: number, on: boolean) {             // for an empty seat. The seats with people in them follow: once every computer is off, nobody who drops out gets one either

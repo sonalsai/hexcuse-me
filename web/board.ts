@@ -34,6 +34,8 @@ export function look(m: Match, x: Tile, calls: Contest[]) {
     label: (x.base ? 'Star base' : PUZZLES[x.type].name) + (x.diamond ? ', diamond worth 3' : '') + (x.owner === null ? ', empty' : x.owner === m.seat ? ', yours' : ', held by ' + g.players[x.owner].name) + (hit ? ', under attack, press to defend' : secs ? `, ${secs} to steal` : ''),
   };
 }
+/** Every board size fills the same table, so the hexes get bigger or smaller. */
+export const fits = (g: Game) => 3.5 / (g.radius + 0.5);
 export const callsOn = (m: Match) => m.mode === 'play' ? m.game.calls(m.seat) : [];
 
 export function createBoard(host: HTMLElement): Board {
@@ -42,12 +44,12 @@ export function createBoard(host: HTMLElement): Board {
     const $ = (s: string) => g.querySelector<SVGElement>(s)!;
     return { g, l: $('.l'), r: $('.r'), lift: $('.lift'), kind: $('.kind') as SVGElement | null, text: $('text'), dots: $('.dots'), h: 0, drawn: -1, cls: '', lab: '', tx: '', d: '' };
   };
-  let built: Game | undefined, els = new Map<string, ReturnType<typeof parts>>();
+  let built: Game | undefined, world: SVGElement, els = new Map<string, ReturnType<typeof parts>>();
 
   function draw(m: Match, dt: number) {
     const g = m.game, calls = callsOn(m);
     if (g !== built) {
-      built = g; svg.innerHTML = table + [...g.tiles.values()].map(hex).join('');
+      built = g; svg.innerHTML = `${table}<g transform="scale(${fits(g)})">${[...g.tiles.values()].map(hex).join('')}</g>`; world = svg.lastElementChild as SVGElement;
       els = new Map([...svg.querySelectorAll<SVGElement>('.tile')].map(e => [e.dataset.k!, parts(e)]));
     }
     for (const x of g.tiles.values()) {
@@ -69,7 +71,7 @@ export function createBoard(host: HTMLElement): Board {
     if (calm?.matches) return;
     const NS = 'http://www.w3.org/2000/svg', g = document.createElementNS(NS, 'g'), p = document.createElementNS(NS, 'path'), [a, b] = place(x);
     for (const [k, v] of Object.entries({ d: hexPath(1), fill: 'none', stroke: '#fff', 'stroke-width': '4' })) p.setAttribute(k, v);
-    g.setAttribute('transform', `translate(${a} ${b - 14})`); g.style.pointerEvents = 'none'; g.append(p); svg.append(g);
+    g.setAttribute('transform', `translate(${a} ${b - 14})`); g.style.pointerEvents = 'none'; g.append(p); world.append(g);
     p.animate([{ transform: 'scale(.9)', opacity: 1 }, { transform: 'scale(1.7)', opacity: 0 }], { duration: 480, easing: 'ease-out' }).onfinish = () => g.remove();
   }
   return { draw, ripple, destroy: () => svg.remove() };

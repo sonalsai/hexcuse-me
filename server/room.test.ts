@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { Game, RULES, SUM, type Answer } from '../shared/rules.ts';
-import { BYE, parse, unpack, type FromRoom, type ToRoom } from '../shared/net.ts';
+import { Game, RULES, STANDARD, SUM, type Answer, type Setup } from '../shared/rules.ts';
+import { BYE, nameOf, parse, unpack, type FromRoom, type ToRoom } from '../shared/net.ts';
 import { LIMITS, Room } from './room.ts';
 
 type Msg<T extends FromRoom['type']> = Extract<FromRoom, { type: T }>;
@@ -14,11 +14,11 @@ function setup() {
   const wait = (ms: number) => { for (const end = now + ms; now < end;) { now += 10; for (const p of post.filter(p => p.at <= now)) { post.splice(post.indexOf(p), 1); p.go(); } if (now % 50 === 0) room.tick(); } };
   const player = (id: string, lag = 0) => {
     const got: FromRoom[] = [], me = {
-      got, closed: 0, quiet: false, game: new Game({ humans: [] }), id: id.padEnd(20, '-'),
-      wire: { send: (t: string) => later(lag / 2, () => { const m = JSON.parse(t) as FromRoom; got.push(m); if (m.type === 'state') unpack(me.game, m, me.last('lobby').you); if (m.type === 'ping' && !me.quiet) me.say({ type: 'pong', n: m.n }); }), close: (code: number) => { me.closed = code; room.drop(me.wire); } },
+      got, setup: undefined as Setup | undefined, closed: 0, quiet: false, game: new Game({ humans: [] }), id: id.padEnd(20, '-'),
+      wire: { send: (t: string) => later(lag / 2, () => { const m = JSON.parse(t) as FromRoom; got.push(m); if (m.type === 'state') { if (m.tiles.length !== me.game.tiles.size) me.game = new Game({ ...me.last('lobby').setup, humans: [] }); unpack(me.game, m, me.last('lobby').you); } if (m.type === 'ping' && !me.quiet) me.say({ type: 'pong', n: m.n }); }), close: (code: number) => { me.closed = code; room.drop(me.wire); } },
       say: (m: ToRoom) => later(lag / 2, () => room.message(me.wire, JSON.stringify(m))),
       last: <T extends FromRoom['type']>(type: T) => got.findLast(m => m.type === type) as Msg<T>,
-      join() { room.open(me.wire); me.say({ type: 'join', id: me.id }); wait(lag); return me; },
+      join() { room.open(me.wire); me.say({ type: 'join', id: me.id, name: id, setup: me.setup }); wait(lag); return me; },
     };
     return me;
   };
@@ -28,15 +28,15 @@ function setup() {
 }
 const started = (lagA = 0, lagB = 0) => {
   const s = setup(), a = s.player('ann', lagA).join(), b = s.player('bob', lagB).join();
-  s.wait(6000); a.say({ type: 'start', level: 'easy' }); s.wait(lagA + 50); s.calm();
+  s.wait(6000); a.say({ type: 'start' }); s.wait(lagA + 50); s.calm();
   return { ...s, a, b, g: s.room.game! };
 };
 
 test('the first in is the host, and only the host can start', () => {
   const { room, player } = setup(), a = player('ann').join(), b = player('bob').join();
-  expect(a.last('lobby')).toEqual({ type: 'lobby', seats: [true, true, false, false], you: 0, host: 0, playing: false }); expect(b.last('lobby').you).toBe(1);
-  b.say({ type: 'start', level: 'easy' }); expect(room.playing).toBe(false);
-  a.say({ type: 'start', level: 'hard' }); expect(room.playing).toBe(true); expect([...room.game!.humans]).toEqual([0, 1]);
+  expect(a.last('lobby')).toEqual({ type: 'lobby', seats: [true, true, false, false], names: ['ann', 'bob', 'Cobalt', 'Jade'], you: 0, host: 0, playing: false, setup: STANDARD }); expect(b.last('lobby').you).toBe(1);
+  b.say({ type: 'start' }); expect(room.playing).toBe(false);
+  a.say({ type: 'start' }); expect(room.playing).toBe(true); expect([...room.game!.humans]).toEqual([0, 1]);
   expect(b.last('state').tiles).toHaveLength(37);
 });
 
@@ -94,7 +94,7 @@ test('a phone that goes silent is dropped after 8 seconds', () => {
 test('a whole match ends, shows results, and can be played again', () => {
   const { room, a, b, wait } = started(); wait(RULES.seconds * 1000); expect(a.last('state').over).toBe(true); expect(room.playing).toBe(false);
   const { match } = a.last('state');
-  b.wire.close(1000); a.say({ type: 'start', level: 'easy' }); wait(100); expect(a.last('state').over).toBe(false); expect(a.last('state').match).not.toBe(match); expect([...room.game!.humans]).toEqual([0]);
+  b.wire.close(1000); a.say({ type: 'start' }); wait(100); expect(a.last('state').over).toBe(false); expect(a.last('state').match).not.toBe(match); expect([...room.game!.humans]).toEqual([0]);
 });
 
 test('an empty room stops, and a forgotten lobby closes', () => {
@@ -103,7 +103,7 @@ test('an empty room stops, and a forgotten lobby closes', () => {
 });
 
 test('broken and hostile messages are ignored', () => {
-  const bad = ['', 'hello', 'null', '[]', '7', '{"type":"pick"}', '{"type":"pick","tile":{}}', '{"type":"join","id":"short"}', '{"type":"join","id":"<script>alert(1)</script>"}', '{"type":"start","level":"god"}',
+  const bad = ['', 'hello', 'null', '[]', '7', '{"type":"pick"}', '{"type":"pick","tile":{}}', '{"type":"join","id":"short"}', '{"type":"join","id":"<script>alert(1)</script>"}', '{"type":"setup"}', '{"type":"setup","setup":{"radius":9,"seconds":180,"kinds":[0],"bots":true,"level":"easy"}}', '{"type":"setup","setup":{"radius":3,"seconds":180,"kinds":[],"bots":true,"level":"easy"}}', '{"type":"setup","setup":{"radius":3,"seconds":180,"kinds":[0],"bots":true,"level":"god"}}',
     '{"type":"answer","contest":1,"answer":"x"}', '{"type":"answer","contest":1,"answer":[1,2,3,4,5,6,7]}', '{"type":"answer","contest":1,"answer":[-1]}', '{"type":"answer","contest":1.5,"answer":1}', '{"type":"defend"}', 'x'.repeat(5000), new ArrayBuffer(8), undefined];
   for (const m of bad) expect(parse(m)).toBe(null);
   const { room, a, g, wait } = started(); for (const m of bad) room.message(a.wire, m);
@@ -120,4 +120,31 @@ test('broken and hostile messages are ignored', () => {
 test('someone sending far too many messages is ignored for the rest of that second', () => {
   const { a, g, wait } = started(); wait(1000); for (let n = 0; n < 200; n++) a.say({ type: 'leave' }); a.say({ type: 'pick', tile: '-2,2' }); expect(g.players[0].in).toBe(null);
   wait(1100); a.say({ type: 'pick', tile: '-2,2' }); expect(g.players[0].in).toBeTruthy();
+});
+
+const TINY: Setup = { radius: 2, seconds: 60, kinds: [1, 3], bots: false, level: 'easy' };
+test('the host chooses the size, time and puzzles, everyone sees it at once, and nobody else can change it', () => {
+  const { room, player, wait } = setup(), a = player('ann').join(), b = player('bob').join();
+  b.say({ type: 'setup', setup: TINY }); expect(room.setup).toEqual(STANDARD);
+  a.say({ type: 'setup', setup: { ...TINY, bots: true } }); expect(b.last('lobby').setup).toEqual({ ...TINY, bots: true });
+  a.say({ type: 'start' }); expect(b.last('state').tiles).toHaveLength(19); expect(b.last('state').tiles.every(([type]) => type === 1 || type === 3)).toBe(true);
+  a.say({ type: 'setup', setup: STANDARD }); expect(room.setup.radius).toBe(2);   // not in the middle of a match
+  wait(60_100); expect(a.last('state').over).toBe(true); expect(a.last('state').t).toBe(60);
+});
+
+test('the first one in brings the settings they chose last time, and later ones don\'t', () => {
+  const { room, player } = setup(), a = player('ann'), b = player('bob'); a.setup = TINY; b.setup = STANDARD; a.join(); b.join(); expect(room.setup).toEqual(TINY);
+});
+
+test('without computers: it takes two to start, empty corners stay free, and a late friend gets one', () => {
+  const { room, player, wait } = setup(), a = player('ann'); a.setup = TINY; a.join(); a.say({ type: 'start' }); expect(room.playing).toBe(false);
+  const b = player('bob').join(); a.say({ type: 'start' }); const g = room.game!; expect(g.present.map(p => p.i)).toEqual([0, 1]); expect(a.game.players.map(p => p.score)).toEqual([1, 1, 0, 0]);
+  wait(20_000); expect(g.tiles.get('2,-2')).toMatchObject({ base: true, owner: null }); expect(g.players.map(p => p.score)).toEqual([1, 1, 0, 0]);
+  const c = player('cat').join(); expect(c.last('lobby').you).toBe(2); expect(a.game.present.map(p => p.i)).toEqual([0, 1, 2]);
+  b.wire.close(1001); wait(20_000); expect(g.players[1]).toMatchObject({ in: null, score: 1 }); expect(a.game.ranking()).toHaveLength(3);   // whoever drops out keeps their land, and stands still
+  const back = player('bob').join(); expect(back.last('lobby')).toMatchObject({ you: 1, names: ['ann', 'bob', 'cat', 'Jade'] });
+});
+
+test('names are cleaned before anyone sees them', () => {
+  expect(['  Zoë  K. ', 'José-Luis', '<b>Max</b>', 'a'.repeat(50), '李小龙', '...', '', 7, 'x\u202Eevil'].map(nameOf)).toEqual(['Zoë K.', 'José-Luis', 'bMaxb', 'a'.repeat(12), '李小龙', '', '', '', 'xevil']);
 });

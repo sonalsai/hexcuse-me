@@ -1,7 +1,7 @@
 // The screens around the match: the dashboard, how to play, and settings.
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ROOM_CODE, newCode } from '../shared/net.ts';
-import { LEVELS, PUZZLES, RULES } from '../shared/rules.ts';
+import { NAME, ROOM_CODE, newCode } from '../shared/net.ts';
+import { LEVELS, PUZZLES, RULES, SIZES, TIMES, hexes, type Setup } from '../shared/rules.ts';
 import { PLACES, compared, points, share, streak, today, untilNext } from './daily.ts';
 import { summary } from './history.ts';
 import { Icon } from './icons.tsx';
@@ -22,6 +22,36 @@ export const Levels = ({ m }: M) => <fieldset className="seg"><legend>Computer p
   <label key={l}><input type="radio" name="level" value={l} checked={l === m.level} onChange={() => m.setLevel(l)} /><span>{title(l)}</span></label>)}</div></fieldset>;
 
 export const Tiles = ({ of }: { of: [name: string, value: ReactNode, note?: string][] }) => <dl className="tiles">{of.map(([name, value, note]) => <div key={name}><dt>{name}</dt><dd>{value}{note && <small>{note}</small>}</dd></div>)}</dl>;
+
+/** My name: asked once before anything else, and kept in Settings. */
+export function NameField({ m, first }: M & { first?: boolean }) {
+  const [state, setState] = useState<'' | 'wrong' | 'saved'>('');
+  const go = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); setState(m.setName(String(new FormData(e.currentTarget).get('name'))) ? 'saved' : 'wrong'); };
+  return <form className="join name" onSubmit={go}>
+    <label htmlFor="name">Your name</label>
+    <div className="row"><input id="name" name="name" defaultValue={m.name} maxLength={NAME} autoComplete="nickname" autoFocus={first} spellCheck={false} enterKeyHint="go" aria-invalid={state === 'wrong'} aria-describedby={state === 'wrong' ? 'name-help' : undefined} onChange={() => setState('')} /><button className={first ? 'go' : 'alt'} type="submit">{first ? 'Let\'s go' : state === 'saved' ? 'Saved' : 'Save'}</button></div>
+    {state === 'wrong' && <p id="name-help" role="alert">Use at least one letter or number.</p>}
+  </form>;
+}
+
+/* ---------- a friends' room ---------- */
+interface Option { label: ReactNode; title?: string; on: boolean; set(): void }
+const Setting = ({ name, mine, many, of }: { name: string; mine: boolean; many?: boolean; of: Option[] }) => <div className="seg line" role={many ? 'group' : 'radiogroup'} aria-label={name}><b aria-hidden="true">{name}</b>{of.map((o, i) =>
+  <label key={i} title={o.title}><input type={many ? 'checkbox' : 'radio'} name={name} aria-label={o.title} checked={o.on} disabled={!mine} onChange={o.set} /><span>{o.label}</span></label>)}</div>;
+
+/** What the host can choose. Friends see the same thing, but can't change it. */
+export function RoomSettings({ m, mine }: M & { mine: boolean }) {
+  const s = m.online!.setup!, set = (part: Partial<Setup>) => () => m.configure(part);
+  return <div className="setup">
+    <Setting name="Hexes" mine={mine} of={SIZES.map(radius => ({ label: hexes(radius), on: s.radius === radius, set: set({ radius }) }))} />
+    <Setting name="Minutes" mine={mine} of={TIMES.map(seconds => ({ label: seconds / 60, on: s.seconds === seconds, set: set({ seconds }) }))} />
+    <Setting name="Puzzles" mine={mine} many of={PUZZLES.map((z, k) => {
+      const kinds = PUZZLES.map((_, i) => i).filter(i => (i === k) !== s.kinds.includes(i));
+      return { label: <Icon type={k} />, title: z.name, on: s.kinds.includes(k), set: () => { if (kinds.length) m.configure({ kinds }); } };   // the last one stays on
+    })} />
+    <Setting name="Computers" mine={mine} of={[{ label: 'None', on: !s.bots, set: set({ bots: false }) }, ...LEVELS.map(level => ({ label: title(level), on: s.bots && s.level === level, set: set({ bots: true, level }) }))]} />
+  </div>;
+}
 
 /** Average solve time for each puzzle. Shorter bars are faster. Puzzles never solved say `none`, or are left out. */
 export function Speeds({ of, none }: { of: (number | null)[]; none?: string }) {
@@ -61,7 +91,7 @@ function Join() {
 function Results({ m }: M) {
   const s = summary(m.past), day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   return <>
-    <Tiles of={[['Matches', s.matches], ['Wins', s.wins, `${Math.round(s.wins / s.matches * 100)}%`], ['Best score', s.best], ['Duels won', s.won, `of ${s.won + s.lost}`]]} />
+    <Tiles of={[['Matches', s.matches], ['Wins', s.wins, `${Math.round(s.wins / s.matches * 100)}%`], ['Best score', s.best || '–'], ['Duels won', s.won, `of ${s.won + s.lost}`]]} />
     <div className="card"><h3>Puzzle speed<small>Your average time</small></h3><Speeds of={s.speeds} none="Not solved yet" /></div>
     <div className="card recent"><h3>Recent matches</h3><ul className="past">{m.past.slice(0, 5).map(p => <li key={p.at}>
       <b className={p.place === 1 ? 'first' : ''}>{PLACES[p.place - 1]}</b><span>{points(p.score)}<small>{p.daily ? 'Daily board' : p.quick ? 'Quick play' : p.friends ? 'With friends' : `${title(p.level)} level`}</small></span><time dateTime={new Date(p.at).toISOString()}>{day.format(p.at)}</time></li>)}</ul></div>
@@ -117,7 +147,7 @@ const Swatch = ({ look }: { look: string }) => <svg className={`swatch ${look}`}
 
 export const How = () => <section id="panel" data-view="how" aria-label="How to play">
   <h2>How to play</h2>
-  <p className="soft">Four players, 3 minutes, 37 hexes. Whoever holds the most land at the end wins.</p>
+  <p className="soft">Four players, 3 minutes, 37 hexes. Whoever holds the most land at the end wins. When you play with friends, the host can change the size, time, puzzles and computer players.</p>
   <div className="card"><h3>In a match</h3><ol className="steps">
     <li><b>Take land</b>Pick a hex with a white edge and solve its puzzle within {RULES.claim} seconds.</li>
     <li><b>Race</b>Two players on one hex get the same puzzle, and the first to solve it wins. Finish within {RULES.late} seconds of losing and your next steal gets {RULES.bonus} extra seconds.</li>
@@ -144,8 +174,9 @@ export function Settings({ m }: M) {
   const [sure, setSure] = useState(false), { length } = m.past;
   return <section id="panel" data-view="settings" aria-label="Settings">
     <h2>Settings</h2>
+    <div className="card"><NameField m={m} /></div>
     <div className="card"><Switch name="Sound" note="Beeps for wins, losses and attacks." on={soundOn()} set={() => m.sound()} /><Switch name="3D board" note="Turn this off if the game feels slow or your phone gets warm." on={m.solid} set={on => m.setSolid(on)} /><Switch name="Creatures" note="The little ones wandering around the menus." on={m.creatures} set={on => m.setCreatures(on)} /></div>
-    <div className="card"><Levels m={m} /><p className="soft">Used for matches on your own, and for empty seats when you play with friends.</p></div>
+    <div className="card"><Levels m={m} /><p className="soft">Used for matches on your own.</p></div>
     <div className="card"><h3>Your results</h3><p className="soft">{length ? `${length} ${length === 1 ? 'match is' : 'matches are'} saved in this browser. Nobody else can see them. Deleting them also ends your daily streak.` : 'Nothing saved yet. Results stay in this browser.'}</p>
       {length > 0 && (sure ? <div className="row"><button className="alt danger" type="button" onClick={() => { m.clear(); setSure(false); }}>Delete them for good</button><button className="alt" type="button" autoFocus onClick={() => setSure(false)}>Keep them</button></div>
         : <button className="alt" type="button" onClick={() => setSure(true)}>Delete my results</button>)}</div>

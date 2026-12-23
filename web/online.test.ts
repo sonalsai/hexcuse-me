@@ -76,11 +76,18 @@ test('both see the result, and the host can start another', async () => {
 
 test('the host changes the settings: the friend sees them, both play on that board, and it is remembered', async () => {
   const { a, b } = await friends(), saved = new Map<string, string>(); vi.stubGlobal('localStorage', { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => saved.set(k, v) });
-  a.configure({ radius: 4, seconds: 60 }); a.configure({ kinds: [2], bots: false }); expect(a.game.tiles.size).toBe(61); run(100, a, b);
-  expect(b.online!.setup).toEqual({ radius: 4, seconds: 60, kinds: [2], bots: false, level: 'easy' }); expect(b.game.tiles.size).toBe(61); expect(JSON.parse(saved.get('hexcuse-room')!)).toEqual(b.online!.setup);
+  a.configure({ radius: 4, seconds: 60 }); a.configure({ kinds: [2], puzzles: 'hard' }); a.setBot(2, false); expect(a.online!.setup!.bots).toEqual([true, true, false, true]); expect(a.game.present).toHaveLength(3); a.setBot(3, false); expect(a.game.tiles.size).toBe(61); run(100, a, b);
+  expect(b.online!.setup).toEqual({ players: 4, radius: 4, seconds: 60, kinds: [2], puzzles: 'hard', bots: [false, false, false, false], level: 'easy' }); expect(b.game.tiles.size).toBe(61); expect(JSON.parse(saved.get('hexcuse-room')!)).toEqual(b.online!.setup);
   a.start(); run(100, a, b); expect([a.mode, b.mode, b.seconds, b.game.tiles.size]).toEqual(['play', 'play', 60, 61]); expect(b.game.present).toHaveLength(2); expect(b.game.players.map(p => p.name)).toEqual(['Ann', 'Bob', 'Cobalt', 'Jade']);
   sockets[1].end(1006); run(60, a, b); expect(a.last).toBe('Bob dropped out.'); run(61_000, a, b); expect([a.mode, b.mode]).toEqual(['end', 'end']); expect(a.past[0]).toMatchObject({ friends: true, custom: true });
   a.settle(); a.configure({ radius: 2 }); a.start(); run(100, a, b); expect([a.mode, b.mode, b.game.tiles.size]).toEqual(['play', 'play', 19]);
+});
+
+test('fewer players: both sides see it, and a friend who gets another seat leaves the old results behind', async () => {
+  const { a, b } = await friends(); vi.resetModules(); tab(); const c: Match = new (await import('./match.ts')).Match(); c.setName('Cat'); c.join('abcdef'); run(100, a, b, c); expect([a, b, c].map(m => m.seat)).toEqual([0, 1, 2]);
+  a.configure({ seconds: 60 }); a.start(); run(61_000, a, b, c); expect([a, b, c].map(m => m.mode)).toEqual(['end', 'end', 'end']);
+  b.menu(); run(100, a, c); a.settle(); a.configure({ players: 2 }); run(100, a, c); expect(a.online!.seats).toEqual([true, true]); expect([c.seat, c.mode, c.game.players.length]).toEqual([1, 'lobby', 2]);
+  a.start(); run(100, a, c); expect([a.mode, c.mode, a.game.players.length, c.game.players.length]).toEqual(['play', 'play', 2, 2]); expect(c.me.base.key).toBe('3,-3');
 });
 
 test('quick play: two strangers press the button, the match starts by itself, and it is saved as quick play', async () => {

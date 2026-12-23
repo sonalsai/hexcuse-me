@@ -1,7 +1,7 @@
 // The screens around the match: the dashboard, how to play, and settings.
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { NAME, ROOM_CODE, newCode } from '../shared/net.ts';
-import { LEVELS, PUZZLES, RULES, SIZES, TIMES, hexes, type Setup } from '../shared/rules.ts';
+import { LEVELS, PLAYERS, PUZZLES, RULES, SIZES, TIMES, hexes, type Setup } from '../shared/rules.ts';
 import { PLACES, compared, points, share, streak, today, untilNext } from './daily.ts';
 import { summary } from './history.ts';
 import { Icon } from './icons.tsx';
@@ -35,21 +35,23 @@ export function NameField({ m, first }: M & { first?: boolean }) {
 }
 
 /* ---------- a friends' room ---------- */
-interface Option { label: ReactNode; title?: string; on: boolean; set(): void }
+interface Option { label: ReactNode; title?: string; on: boolean; off?: boolean; set(): void }   // off: can't be chosen right now
 const Setting = ({ name, mine, many, of }: { name: string; mine: boolean; many?: boolean; of: Option[] }) => <div className="seg line" role={many ? 'group' : 'radiogroup'} aria-label={name}><b aria-hidden="true">{name}</b>{of.map((o, i) =>
-  <label key={i} title={o.title}><input type={many ? 'checkbox' : 'radio'} name={name} aria-label={o.title} checked={o.on} disabled={!mine} onChange={o.set} /><span>{o.label}</span></label>)}</div>;
+  <label key={i} title={o.title}><input type={many ? 'checkbox' : 'radio'} name={name} aria-label={o.title} checked={o.on} disabled={!mine || o.off} onChange={o.set} /><span className={o.off ? 'off' : undefined}>{o.label}</span></label>)}</div>;
 
 /** What the host can choose. Friends see the same thing, but can't change it. */
 export function RoomSettings({ m, mine }: M & { mine: boolean }) {
-  const s = m.online!.setup!, set = (part: Partial<Setup>) => () => m.configure(part);
+  const { seats, setup } = m.online!, s = setup!, set = (part: Partial<Setup>) => () => m.configure(part);
   return <div className="setup">
+    <Setting name="Players" mine={mine} of={PLAYERS.map(players => ({ label: players, on: s.players === players, off: mine && players < seats.filter(Boolean).length, set: set({ players }) }))} />
     <Setting name="Hexes" mine={mine} of={SIZES.map(radius => ({ label: hexes(radius), on: s.radius === radius, set: set({ radius }) }))} />
     <Setting name="Minutes" mine={mine} of={TIMES.map(seconds => ({ label: seconds / 60, on: s.seconds === seconds, set: set({ seconds }) }))} />
     <Setting name="Puzzles" mine={mine} many of={PUZZLES.map((z, k) => {
       const kinds = PUZZLES.map((_, i) => i).filter(i => (i === k) !== s.kinds.includes(i));
       return { label: <Icon type={k} />, title: z.name, on: s.kinds.includes(k), set: () => { if (kinds.length) m.configure({ kinds }); } };   // the last one stays on
     })} />
-    <Setting name="Computers" mine={mine} of={[{ label: 'None', on: !s.bots, set: set({ bots: false }) }, ...LEVELS.map(level => ({ label: title(level), on: s.bots && s.level === level, set: set({ bots: true, level }) }))]} />
+    <Setting name="Difficulty" mine={mine} of={LEVELS.map(puzzles => ({ label: title(puzzles), on: s.puzzles === puzzles, set: set({ puzzles }) }))} />
+    {seats.some((here, i) => !here && s.bots[i]) && <Setting name="Computers" mine={mine} of={LEVELS.map(level => ({ label: title(level), on: s.level === level, set: set({ level }) }))} />}
   </div>;
 }
 
@@ -147,7 +149,7 @@ const Swatch = ({ look }: { look: string }) => <svg className={`swatch ${look}`}
 
 export const How = () => <section id="panel" data-view="how" aria-label="How to play">
   <h2>How to play</h2>
-  <p className="soft">Four players, 3 minutes, 37 hexes. Whoever holds the most land at the end wins. When you play with friends, the host can change the size, time, puzzles and computer players.</p>
+  <p className="soft">Four players, 3 minutes, 37 hexes. Whoever holds the most land at the end wins. When you play with friends, the host can change the number of players, the size, the time, the puzzles and the computer players.</p>
   <div className="card"><h3>In a match</h3><ol className="steps">
     <li><b>Take land</b>Pick a hex with a white edge and solve its puzzle within {RULES.claim} seconds.</li>
     <li><b>Race</b>Two players on one hex get the same puzzle, and the first to solve it wins. Finish within {RULES.late} seconds of losing and your next steal gets {RULES.bonus} extra seconds.</li>

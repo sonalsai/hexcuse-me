@@ -141,7 +141,7 @@ export function createBoard3d(host: HTMLElement, lost: () => void): Board {
     hexes.instanceMatrix.needsUpdate = true; hexes.instanceColor!.needsUpdate = true;
 
     for (const [i, s] of seats.entries()) {    // pawns stand on their base, and hop to the hex they're working on
-      const q = g.players[i]; s.pawn.visible = q.base.owner === i; const x = q.in?.tile ?? q.base, t = tiles.get(x.key)!, who = q.in ? [...q.in.who.keys()] : [], spread = who.length > 1 ? (who.indexOf(i) - (who.length - 1) / 2) * 23 : 0;
+      const q = g.players[i]; s.star.visible = !!q; s.pawn.visible = q?.base.owner === i; if (!q) continue; const x = q.in?.tile ?? q.base, t = tiles.get(x.key)!, who = q.in ? [...q.in.who.keys()] : [], spread = who.length > 1 ? (who.indexOf(i) - (who.length - 1) / 2) * 23 : 0;
       s.to.set(t.at.x + spread, t.h, t.at.z - (q.in ? 15 : 0)); s.star.position.copy(tiles.get(q.base.key)!.at).setY(tiles.get(q.base.key)!.h);
       if (!q.in) s.to.y += 4;
       if (s.on !== x.key + who.length) { if (!s.on || still) s.hop = 1; else { s.from.copy(s.pawn.position); s.hop = 0; } s.on = x.key + who.length; }

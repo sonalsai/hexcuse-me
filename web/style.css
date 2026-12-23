@@ -89,7 +89,7 @@ h1{font-size:24px;flex:1}
 
 #panel{background:var(--plate);padding:12px 16px 14px;height:clamp(268px,43vh,350px);overflow-y:auto;display:flex;flex-direction:column;gap:10px}
 #panel[data-view=lobby],#panel[data-view=end]{height:auto;max-height:62vh}
-#panel[data-view=lobby] .row:last-child{position:sticky;bottom:0;background:var(--plate);box-shadow:0 0 0 8px var(--plate)}   /* Start stays in reach on a small phone */
+#panel[data-view=lobby] .row:last-child{position:sticky;bottom:-14px;margin-bottom:-14px;padding-bottom:14px;background:var(--plate);box-shadow:0 0 0 8px var(--plate)}   /* Start stays in reach on a small phone */
 #panel>*{width:100%;max-width:460px;margin-inline:auto;flex:none}
 h2{font-size:24px}
 .soft{color:var(--soft)}
@@ -116,6 +116,9 @@ a{color:inherit;cursor:var(--hand)}
 .seats li{display:flex;justify-content:space-between;gap:6px;padding:9px 10px;white-space:nowrap;font-size:15px;border-radius:10px;background:var(--raise);border-left:6px solid var(--c);font-weight:500}
 .seats b{font-weight:500}
 .seats span{color:var(--soft);font-weight:400}
+.seats li:has(.switch){padding:0}
+.seats .switch{flex:1;min-height:40px;padding:0 10px;gap:6px}
+.seats .switch:has(:checked) span{color:var(--ink)}
 .invite{display:flex;align-items:center;justify-content:space-between;gap:6px 14px;flex-wrap:wrap}
 .invite .code{font-size:32px}
 .setup{display:grid;gap:6px}
@@ -125,6 +128,7 @@ a{color:inherit;cursor:var(--hand)}
 .line span{min-height:40px;font-size:15px}
 .line .i{width:24px;height:24px}
 .line input:disabled+span{cursor:inherit;filter:none}
+.line .off{opacity:.4}
 .key{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:4px 14px;font-size:14px}
 .key li{display:flex;gap:10px;align-items:center}
 .i{width:28px;height:28px;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}

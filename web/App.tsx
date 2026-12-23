@@ -79,7 +79,7 @@ function Panel({ m }: M) {
   if (m.mode === 'lobby') return m.daily ? <View name="lobby"><h2>Setting up the board</h2></View> : m.quick ? <Finding m={m} /> : <Lobby m={m} />;
   if (m.mode === 'practice') return <Practice key={m.kind} m={m} />;
   if (m.mode === 'end') return <Result m={m} />;
-  if (m.paused && m.online) return <View name="pause"><h2>Leave this match?</h2><p className="soft">{m.online.daily?.counts ? 'Today\'s score only counts if you finish. The clock keeps running, and a computer plays while you are gone.' : m.covered ? 'It carries on without you, and a computer takes your place.' : 'It carries on without you. Your land stays, but nobody defends it.'}</p><div className="row">
+  if (m.paused && m.online) return <View name="pause"><h2>Leave this match?</h2><p className="soft">{m.online.daily?.counts ? 'Today\'s score only counts if you finish. The clock keeps running, and a computer plays while you are gone.' : m.covered() ? 'It carries on without you, and a computer takes your place.' : 'It carries on without you. Your land stays, but nobody defends it.'}</p><div className="row">
     <button className="go" type="button" onClick={() => m.setPause(false)}>Keep playing</button><button className="alt" type="button" onClick={() => home(m)}>Leave</button>
   </div></View>;
   if (m.paused) return <View name="pause"><h2>Paused</h2><div className="row">
@@ -100,9 +100,12 @@ function Lobby({ m }: M) {
   return <View name="lobby">
     <div className="invite"><h2>Play with friends</h2><p className="code"><span className="sr">Code </span>{m.online!.code.toUpperCase()}</p></div>
     <div className="row link"><input ref={link} readOnly value={location.href} aria-label="Link to this match" onFocus={e => e.target.select()} /><button className="alt" type="button" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button></div>
-    <ul className="seats">{seats.map((here, i) => <li key={i} className={`p${i}`}><b>{here ? names[i] : NAMES[i]}</b><span>{i === m.seat ? 'You' : here ? 'Friend' : setup!.bots ? 'Computer' : 'Empty'}</span></li>)}</ul>
+    <p className="soft" role="status">{seats.filter(Boolean).length} of {seats.length} players here</p>
+    <ul className="seats">{seats.map((here, i) => <li key={i} className={`p${i}`}>{mine && !here
+      ? <label className="switch"><span>Computer</span><input type="checkbox" role="switch" aria-label={`Computer plays ${NAMES[i]}`} checked={setup!.bots[i]} onChange={e => m.setBot(i, e.target.checked)} /></label>
+      : <><b>{here ? names[i] : NAMES[i]}</b><span>{i === m.seat ? 'You' : here ? 'Friend' : setup!.bots[i] ? 'Computer' : 'Empty'}</span></>}</li>)}</ul>
     <RoomSettings m={m} mine={mine} />
-    {(!mine || alone) && <p role="status">{mine ? 'Without computers, you need at least one friend here to start.' : `${names[host] ?? 'The host'} chooses the settings and starts the match.`}</p>}
+    {(!mine || alone) && <p role="status">{mine ? 'Turn on a computer, or wait for a friend to join.' : `${names[host] ?? 'The host'} chooses the settings and starts the match.`}</p>}
     <div className="row">{mine && <button className="go" type="button" disabled={alone} onClick={() => m.start()}>Start match</button>}<button className="alt" type="button" onClick={() => home(m)}>Home</button></div>
   </View>;
 }
@@ -122,8 +125,8 @@ function Trouble({ m }: M) {                   // in a room, but not connected t
   const { link, code } = m.online!, { quick, auto, daily } = m, waiting = link === 'joining' || link === 'lost';
   const [title, text] = {
     joining: [daily ? 'Setting up the board' : quick ? 'Finding players' : 'Joining the match', ''],
-    lost: ['Connection lost', m.mode === 'play' && m.covered ? 'Trying again. A computer is playing for you until you are back.' : 'Trying again.'],
-    full: ['This match is full', 'Four people are already playing.'],
+    lost: ['Connection lost', m.mode === 'play' && m.covered() ? 'Trying again. A computer is playing for you until you are back.' : 'Trying again.'],
+    full: ['This match is full', 'Every place is taken.'],
     moved: ['Open in another tab', 'You are playing this match in another tab.'],
     asleep: auto ? ['This match is over', 'You were away too long.'] : ['This room closed', 'Nothing happened in it for 10 minutes.'],
     fast: ['You were removed', 'Your answers came in faster than a person can solve them.'],
@@ -179,7 +182,7 @@ function Result({ m }: M) {
     <ul className="bars">{rank.map(p => <li key={p.i} className={`p${p.i}`}><em>{m.who(p.i)}</em><span><i style={{ width: `${p.score / rank[0].score * 100}%` }} /></span><b>{p.score}</b></li>)}</ul>
     {m.daily && (o!.daily?.counts && m.try?.score != null ? <Today m={m} /> : m.try?.score != null && <p className="soft">That one was for fun. Your score for today is still {m.try.score}.</p>)}
     {wait && <p role="status">Waiting for {o.names[o.host]} to start another.</p>}
-    {!wait && m.alone && <p role="status">Everyone else has left. Turn on computers in the settings, or wait for a friend.</p>}
+    {!wait && m.alone && <p role="status">Everyone else has left. Turn on a computer in the settings, or wait for a friend.</p>}
     <div className="row">{!wait && <button className={m.daily ? 'alt' : 'go'} type="button" disabled={m.alone} onClick={() => m.start()}>{m.daily ? 'Play for fun' : 'Play again'}</button>}{o && !m.auto && !wait && <button className="alt" type="button" onClick={() => m.settle()}>Change settings</button>}<button className="alt" type="button" onClick={() => home(m)}>Home</button></div>
     <Tiles of={[['Hexes taken', took], ['Duels won', duels[0], `of ${duels[0] + duels[1]}`]]} />
     {m.times.some(t => t.length) && <><h3>Your puzzle speed</h3><Speeds of={m.times.map(t => t.length ? t.reduce((s, x) => s + x, 0) / t.length : null)} /></>}

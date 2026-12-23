@@ -8,7 +8,7 @@ interface Props<P> { p: P; submit: Submit }
 
 const SHAPES = ['M8 20V4h9M8 11h6', 'M8 4h8v10a5 5 0 0 1-9 2', 'M6 5v9h12M13 9v11', 'M6 5h11L7 19h11', 'M8 20V4h5a4.5 4.5 0 0 1 0 9H8'];
 const PIPS = [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8], [0, 2, 3, 4, 5, 6, 8], [0, 1, 2, 3, 5, 6, 7, 8], [0, 1, 2, 3, 4, 5, 6, 7, 8]];
-const Pips = ({ n }: { n: number }) => <svg viewBox="0 0 24 24" aria-hidden="true">{PIPS[n - 1].map(i => <circle key={i} cx={4.5 + i % 3 * 7.5} cy={4.5 + Math.floor(i / 3) * 7.5} r="2.7" />)}</svg>;
+const Pips = ({ n, at = PIPS[n - 1] }: { n: number; at?: number[] }) => <svg viewBox="0 0 24 24" aria-hidden="true">{at.map(i => <circle key={i} cx={4.5 + i % 3 * 7.5} cy={4.5 + Math.floor(i / 3) * 7.5} r="2.7" />)}</svg>;
 
 function useFlash() {                          // lights a button up for a moment
   const [lit, setLit] = useState<Record<number, string>>({});
@@ -37,7 +37,7 @@ function ExactSum({ p, submit }: Props<Sum>) {
 function TapInOrder({ p, submit }: Props<Order>) {
   const [got, setGot] = useState<number[]>([]), [lit, flash] = useFlash();
   const tap = (i: number) => { const v = submit([...got, i]); if (v === 'no') flash(i, 'bad', 600); else if (v !== 'wait') setGot([...got, i]); };
-  return p.dots.map((n, i) => <button key={i} type="button" aria-label={`${n} dots`} className={got.includes(i) ? 'on' : lit[i]} disabled={got.includes(i)} onClick={() => tap(i)}><Pips n={n} /></button>);
+  return p.dots.map((n, i) => <button key={i} type="button" aria-label={`${n} dots`} className={got.includes(i) ? 'on' : lit[i]} disabled={got.includes(i)} onClick={() => tap(i)}><Pips n={n} at={p.spots?.[i]} /></button>);
 }
 
 function EchoPads({ p, submit }: Props<Echo>) {

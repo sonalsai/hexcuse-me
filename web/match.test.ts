@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { BOTS, RULES } from '../shared/rules.ts';
+import { BOTS, Game, RULES } from '../shared/rules.ts';
 import { Match } from './match.ts';
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -50,4 +50,5 @@ test('the result says who won, including ties', () => {
   expect(end(9, 5, 5, 5)).toBe('You win!'); expect(end(9, 9, 5, 5)).toBe('A tie for first place');
   expect(end(5, 9, 9, 3)).toBe('Ruby and Cobalt tie for first. You came third.'); expect(end(1, 9, 9, 9)).toBe('Ruby, Cobalt and Jade tie for first. You came fourth.');
   expect(end(5, 9, 5, 4)).toBe('Ruby wins. You came second.'); expect(end(4, 9, 8, 7)).toBe('Ruby wins. You came fourth.');
+  const five = begin(); five.game = new Game({ players: 5 }); five.game.players.forEach((p, i) => { p.score = 1 + i; }); expect(five.result().title).toBe('Rose wins. You came fifth.');
 });

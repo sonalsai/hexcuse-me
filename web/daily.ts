@@ -20,7 +20,7 @@ export function art(g: Game) {
   const rows = [-3, -2, -1, 0, 1, 2, 3].map(r => [...g.tiles.values()].filter(x => x.r === r));
   return rows.map(row => '\u2002'.repeat(7 - row.length) + row.map(x => x.owner === null ? '🟣' : ['🟡', '🔴', '🔵', '🟢'][x.owner]).join('')).join('\n');
 }
-export const PLACES = ['1st', '2nd', '3rd', '4th'];
+export const PLACES = ['1st', '2nd', '3rd', '4th', '5th'];
 export const points = (n: number) => `${n} ${n === 1 ? 'point' : 'points'}`;
 export const share = (t: Try) => `Hexcuse Me daily board ${t.day}\n${PLACES[t.place - 1]} with ${points(t.score!)}${t.streak > 1 ? `, ${t.streak} days in a row` : ''}\n${t.art}\n${location.origin}/#daily`;
 

@@ -21,6 +21,7 @@ Each part ends with something you can play.
 | **3. 3D board and screens** | The same board in 3D, a dashboard, How to play and Settings | **Built** |
 | **4. Quick play** | One button to join strangers | **Built** |
 | **5. Daily board** | The same board for everyone each day, with a result to share | **Built** |
+| **6. Showdown** | A two-player mode with secret taps instead of puzzles. Rules in [showdown.md](showdown.md) | Designed |
 
 Before a public launch: a trademark check on the name, and a custom domain.
 
@@ -43,7 +44,7 @@ Before a public launch: a trademark check on the name, and a custom domain.
 | `shared/rules.ts` | Rules, puzzles and bots. No screen code |
 | `web/match.ts` | Runs one player's match: clock, input, messages, sounds. No React |
 | `web/board.ts` | Draws the flat board every frame. Since part 3 it is the backup |
-| `web/Puzzle.tsx` | The five puzzles on screen |
+| `web/Puzzle.tsx` | The puzzles on screen |
 | `web/App.tsx` | Header, scores, menu, practice, puzzle panel, results |
 | `web/sound.ts`, `web/icons.tsx`, `web/style.css` | Beeps, icons, looks |
 
@@ -91,6 +92,30 @@ A match room is one Durable Object, named after the code in the link (`/#abc234`
 
 **Joining:** press "Play with friends", copy the link and send it. Whoever has been in the room longest presses Start. Bots take the empty seats, and a friend who arrives late takes over a bot.
 
+**Room settings:** the host chooses 2, 3, 4 or 5 players, 19, 37 or 61 hexes, 1, 2, 3 or 5 minutes, which puzzles are in, how hard they are, how good the computers are, and for each empty slot whether a computer plays it or it stays free. A friend who joins gets a free slot first, and then takes over from a computer. Friends see every change as it happens. The browser remembers the last choice for the next room. It takes two players to start, people or computers. A free slot's corner stays empty until someone takes it. With every computer off, whoever drops out keeps their land but stands still. The number of players can't go below the number of people in the room, and whoever loses their slot moves to a free one. Matches with a different size, time, puzzles or difficulty, or any number of players but four, don't count towards your best score.
+
+**Seven puzzles:** Fly Away and Butterfly joined the first five on 22 December 2026. Five agents, each with a different job (racing, kinds of thinking, phones and accessibility, fairness, a bored first-time player), proposed nine puzzles, argued about them and voted: Fly Away 14 points, Butterfly 8, Twin Drop 3, Scales 3, Gem Hunt 2. What they insisted on:
+
+- **Fly Away:** clear a 3 by 4 grid of arrows, each leaving only if nothing is in its way. 5, 7 or 8 arrows. At most two are free at the start, or tapping anything would work too often (23% on six arrows without that rule, about 2% on Normal with it). Every order that keeps going works, so there are no dead ends. A blocked tap shows which arrow was in the way.
+- **Butterfly:** put the left wing's spots on the right wing. 3, 4 or 5 spots to place. One is given, off the middle column, to show that the wing is turned over and not copied, and a pattern that looks the same both ways never comes up. It's only checked once every spot is down, so tapping about tells you nothing. A blind guess is 1 in 70 on Normal.
+- **Turned down:** Scales (too close to Tap in Order), Gem Hunt (too slow to understand during a 6-second steal), Twin Drop (tiles move under your thumb), Full Hex (too close to Exact Sum), and sticks, trails and bouncing balls.
+
+**Five players:** a hex board has six corners, and with five of them taken the two players beside the empty one scored 15% more. So five players start spread out round the edge instead, not in the corners. The places for each size were chosen by playing thousands of matches between computers: every seat scores the same to within half a point. The fifth player is Rose, in pink.
+
+**Difficulty:** easy, normal or hard. Every other match uses normal.
+
+| Puzzle | Easy | Normal | Hard |
+|---|---|---|---|
+| Odd Hex | Shapes nearly upright | Shapes leaning | Shapes turned up to 90 degrees |
+| Exact Sum | Dice up to 4, many answers | Dice up to 6 | Up to 9 dots, one or two answers |
+| Tap in Order | 1 to 6 dots | 1 to 9 dots | 1 to 9 dots, scattered |
+| Echo | 3 flashes | 4 | 5 |
+| Pipe Turn | 4 pipes | 5 | 7 |
+
+Computers take 25% less time on easy puzzles and 20% more on hard ones.
+
+**Names:** asked for once, before anything else, and kept in the browser. The room cleans them and cuts them to 12 characters.
+
 **Files**
 
 | File | Job |
@@ -107,8 +132,9 @@ Short JSON messages over one WebSocket.
 
 | Browser sends | Meaning |
 |---|---|
-| `join { id }` | `id` is random and kept by the tab, so you get your own seat back after a drop |
-| `start { level }` | Only from the host. `level` is for the bots |
+| `join { id, name, setup }` | `id` is random and kept by the tab, so you get your own seat back after a drop. `setup` is what you chose last time, used if you're the first one in |
+| `setup { setup }` | Only from the host, before a match: `players`, `radius`, `seconds`, `kinds`, `puzzles`, `bots`, `level` |
+| `start` | Only from the host |
 | `pick { tile }` | I want this hex |
 | `answer { contest, answer }` | My answer so far. Rivals see how far along you are |
 | `defend { contest }` | I'll defend it |
@@ -117,7 +143,7 @@ Short JSON messages over one WebSocket.
 
 | Room sends | Meaning |
 |---|---|
-| `lobby { seats, you, host, playing }` | Who is here, which seat is yours, and who can press Start |
+| `lobby { seats, names, you, host, playing, setup }` | Who is here, which seat is yours, who can press Start, and the room's settings |
 | `state { match, t, over, tiles, players, contests, late, events }` | The whole board, after every change and once a second. About 4 KB. You only get the puzzles you're on |
 | `ping { n }` | Every 2 seconds. Measures lag, and shows the line is alive |
 

@@ -1,9 +1,10 @@
 // What the browser and a match room say to each other: short JSON messages over one WebSocket.
-import { Game, LEVELS, type Answer, type Contest, type Entry, type GameEvent, type Level, type Player, type Tile } from './rules.ts';
+import { setupOf, type Answer, type Contest, type Entry, type Game, type GameEvent, type Player, type Setup, type Tile } from './rules.ts';
 
 export type ToRoom =
-  | { type: 'join'; id: string; back?: boolean }   // id: random and kept by the browser, so you get your own seat back. back: only if that seat is still there (quick play)
-  | { type: 'start'; level: Level }            // only from the host
+  | { type: 'join'; id: string; back?: boolean; name?: string; setup?: Setup }   // id: random and kept by the browser, so you get your own seat back. back: only if that seat is still there (quick play). setup: what I chose last time, used if I'm the first one here
+  | { type: 'setup'; setup: Setup }            // only from the host, before a match
+  | { type: 'start' }                          // only from the host
   | { type: 'pick'; tile: string }
   | { type: 'answer'; contest: number; answer: Answer }
   | { type: 'defend'; contest: number }
@@ -11,7 +12,7 @@ export type ToRoom =
   | { type: 'back' }                           // I'm still here (quick play)
   | { type: 'pong'; n: number };
 
-export type Lobby = { seats: boolean[]; you: number; host: number; playing: boolean; wait?: number; daily?: Daily };   // seats: true where a person is playing. wait: ms until a quick match starts by itself, and then nobody is host
+export type Lobby = { seats: boolean[]; names: string[]; you: number; host: number; playing: boolean; setup?: Setup; wait?: number; daily?: Daily };   // seats: true where a person is playing. setup: only in a friends' room. wait: ms until a quick match starts by itself, and then nobody is host
 export type Daily = { day: number; counts: boolean };   // counts: this is today's first try, so it's the one that is scored
 type WireTile = [type: number, owner: number | null, since: number, shield: number];
 type WireContest = Omit<Contest, 'tile' | 'who' | 'answers' | 'puzzle'> & { tile: string; who: [number, Entry][]; puzzle?: unknown };   // no puzzle unless you're on it
@@ -32,17 +33,23 @@ export const random = (n: number, letters: string) => [...crypto.getRandomValues
 export const newCode = () => random(6, 'abcdefghjkmnpqrstuvwxyz23456789');   // no i, l, o, 0 or 1, which look alike
 
 /* ---------- browser to room: trust nothing ---------- */
+export const NAME = 12;                        // the longest name
+/** A name as others will see it: letters and numbers from any language, and a few signs. Empty if nothing is left. */
+export const nameOf = (v: unknown) => {
+  const name = typeof v === 'string' ? [...v.slice(0, 100).normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ._'-]/gu, '').replace(/ +/g, ' ').trim()].slice(0, NAME).join('').trim() : '';
+  return /[\p{L}\p{N}]/u.test(name) ? name : '';
+};
 const whole = (v: unknown, max: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max;
 export function parse(raw: unknown): ToRoom | null {
-  if (typeof raw !== 'string' || raw.length > 200) return null;
+  if (typeof raw !== 'string' || raw.length > 300) return null;
   let m; try { m = JSON.parse(raw); } catch { return null; }
   switch (m?.type) {
-    case 'join': return typeof m.id === 'string' && /^[\w-]{16,40}$/.test(m.id) ? { type: 'join', id: m.id, ...m.back === true && { back: true } } : null;
-    case 'start': return LEVELS.includes(m.level) ? { type: 'start', level: m.level } : null;
+    case 'join': return typeof m.id === 'string' && /^[\w-]{16,40}$/.test(m.id) ? { type: 'join', id: m.id, ...m.back === true && { back: true }, name: nameOf(m.name), setup: setupOf(m.setup) ?? undefined } : null;
+    case 'setup': { const setup = setupOf(m.setup); return setup && { type: 'setup', setup }; }
     case 'pick': return typeof m.tile === 'string' ? { type: 'pick', tile: m.tile } : null;
-    case 'answer': return whole(m.contest, 1e6) && (whole(m.answer, 11) || Array.isArray(m.answer) && m.answer.length <= 6 && m.answer.every((v: unknown) => whole(v, 11))) ? { type: 'answer', contest: m.contest, answer: m.answer } : null;
+    case 'answer': return whole(m.contest, 1e6) && (whole(m.answer, 11) || Array.isArray(m.answer) && m.answer.length <= 9 && m.answer.every((v: unknown) => whole(v, 11))) ? { type: 'answer', contest: m.contest, answer: m.answer } : null;
     case 'defend': return whole(m.contest, 1e6) ? { type: 'defend', contest: m.contest } : null;
-    case 'leave': case 'back': return { type: m.type };
+    case 'start': case 'leave': case 'back': return { type: m.type };
     case 'pong': return Number.isFinite(m.n) ? { type: 'pong', n: m.n } : null;
     default: return null;
   }

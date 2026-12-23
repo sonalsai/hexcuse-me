@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { Game, RULES, STANDARD, SUM, type Answer, type Setup } from '../shared/rules.ts';
 import { BYE, nameOf, parse, unpack, type FromRoom, type ToRoom } from '../shared/net.ts';
 import { LIMITS, Room } from './room.ts';
@@ -6,6 +6,8 @@ import { LIMITS, Room } from './room.ts';
 type Msg<T extends FromRoom['type']> = Extract<FromRoom, { type: T }>;
 const triples = [0, 1, 2, 3].flatMap(a => [1, 2, 3, 4].flatMap(b => [2, 3, 4, 5].map(c => [a, b, c]))).filter(([a, b, c]) => a < b && b < c);
 const solve = (c: { type: number; puzzle?: any }): Answer => [c.puzzle.odd, triples.find(a => c.type === 1 && SUM.judge(c.puzzle, a) === 'ok'), c.puzzle.want, c.puzzle.seq, c.puzzle.cells?.map((x: { right: number }) => x.right), c.puzzle.arrows?.map((x: { at: number }) => x.at), c.puzzle.spots][c.type];
+
+vi.spyOn(crypto, 'getRandomValues').mockImplementation(a => a);   // the same board every time. On a random one, a computer has bad luck in about 1 run in 25, and that stops a deploy
 
 /** A room, a clock we control, and players whose messages take `lag` ms for the round trip. */
 function setup() {

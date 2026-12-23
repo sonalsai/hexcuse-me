@@ -3,7 +3,7 @@ import { LEVELS, PUZZLES, type Level } from '../shared/rules.ts';
 import { read, save } from './browser.ts';
 
 export interface Played {
-  at: number; place: number; score: number; took: number; duels: [won: number, lost: number]; friends: boolean; quick?: boolean; daily?: boolean; level: Level;
+  at: number; place: number; score: number; took: number; duels: [won: number, lost: number]; friends: boolean; quick?: boolean; daily?: boolean; custom?: boolean; level: Level;   // custom: a friends' room with its own size, time or puzzles
   times: [solved: number, seconds: number][];  // by puzzle
 }
 const KEEP = 200;
@@ -17,7 +17,7 @@ export const remember = (p: Played) => save('matches', JSON.stringify([p, ...pas
 export const forget = () => save('matches', '[]');
 
 export const summary = (all: Played[]) => ({
-  matches: all.length, wins: all.filter(p => p.place === 1).length, best: Math.max(0, ...all.map(p => p.score)),
+  matches: all.length, wins: all.filter(p => p.place === 1).length, best: Math.max(0, ...all.filter(p => !p.custom).map(p => p.score)),
   took: all.reduce((s, p) => s + p.took, 0), won: all.reduce((s, p) => s + p.duels[0], 0), lost: all.reduce((s, p) => s + p.duels[1], 0),
   speeds: PUZZLES.map((_, i) => { const [solved, seconds] = all.reduce(([a, b], p) => [a + p.times[i][0], b + p.times[i][1]], [0, 0]); return solved ? seconds / solved : null; }),
 });

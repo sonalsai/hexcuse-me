@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { BOTS, ECHO, Game, ODD, ORDER, PIPE, RULES, SUM, flow, rngFrom, type Answer, type Contest } from './rules.ts';
+import { BOTS, ECHO, Game, ODD, ORDER, PIPE, RULES, SIZES, SUM, flow, hexes, rngFrom, type Answer, type Contest } from './rules.ts';
 
 const triples = [0, 1, 2, 3, 4, 5].flatMap(a => [0, 1, 2, 3, 4, 5].flatMap(b => [0, 1, 2, 3, 4, 5].map(c => [a, b, c]))).filter(([a, b, c]) => a < b && b < c);
 const run = (g: Game, s: number) => { for (let t = 0; t < s - 1e-9; t += 0.05) g.tick(0.05); };
@@ -26,6 +26,14 @@ test('37 hexes, every seat equally far from its rivals, neighbours never share a
   const far = g.players.map(({ base }) => { const d = new Map([[base, 0]]); for (const [x, n] of d) for (const y of x.near) if (!d.has(y)) d.set(y, n + 1); return g.players.map(p => d.get(p.base)).sort().join(); });
   expect(new Set(far).size).toBe(1);
   for (let seed = 0; seed < 200; seed++) expect([...new Game({ seed }).tiles.values()].every(x => x.near.every(y => y.type !== x.type))).toBe(true);
+});
+
+test('other sizes, times and puzzles: every seat is still in the same position, and a match runs to its end', () => {
+  for (const radius of SIZES) for (const kinds of [[0], [1, 4], [0, 2, 3], [0, 1, 2, 3, 4]]) {
+    const g = new Game({ seed: 3, humans: [], radius, kinds, seconds: 60 }), used = [...g.tiles.values()].map(x => x.type); expect(g.tiles.size).toBe(hexes(radius)); expect([...new Set(used)].sort()).toEqual(kinds);
+    const far = g.players.map(({ base }) => { const d = new Map([[base, 0]]); for (const [x, n] of d) for (const y of x.near) if (!d.has(y)) d.set(y, n + 1); return g.players.map(p => d.get(p.base)).sort().join(); });
+    expect(new Set(far).size).toBe(1); run(g, 61); expect([g.over, g.t]).toEqual([true, 60]); expect(g.players.every(p => p.took > 0)).toBe(true);
+  }
 });
 
 test('claiming: only next to your land, solving owns it, then it is shielded', () => {

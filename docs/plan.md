@@ -92,6 +92,10 @@ A match room is one Durable Object, named after the code in the link (`/#abc234`
 
 **Joining:** press "Play with friends", copy the link and send it. Whoever has been in the room longest presses Start. Bots take the empty seats, and a friend who arrives late takes over a bot.
 
+**Room settings:** the host chooses 19, 37 or 61 hexes, 1, 2, 3 or 5 minutes, which puzzles are in, and the computers: none, easy, normal or hard. Friends see every change as it happens. The browser remembers the last choice for the next room. Without computers it takes two people to start, an empty corner stays free until someone takes it, and whoever drops out keeps their land but stands still. Matches with a different size, time or puzzles, or without computers, don't count towards your best score.
+
+**Names:** asked for once, before anything else, and kept in the browser. The room cleans them and cuts them to 12 characters.
+
 **Files**
 
 | File | Job |
@@ -108,8 +112,9 @@ Short JSON messages over one WebSocket.
 
 | Browser sends | Meaning |
 |---|---|
-| `join { id }` | `id` is random and kept by the tab, so you get your own seat back after a drop |
-| `start { level }` | Only from the host. `level` is for the bots |
+| `join { id, name, setup }` | `id` is random and kept by the tab, so you get your own seat back after a drop. `setup` is what you chose last time, used if you're the first one in |
+| `setup { setup }` | Only from the host, before a match: `radius`, `seconds`, `kinds`, `bots`, `level` |
+| `start` | Only from the host |
 | `pick { tile }` | I want this hex |
 | `answer { contest, answer }` | My answer so far. Rivals see how far along you are |
 | `defend { contest }` | I'll defend it |
@@ -118,7 +123,7 @@ Short JSON messages over one WebSocket.
 
 | Room sends | Meaning |
 |---|---|
-| `lobby { seats, you, host, playing }` | Who is here, which seat is yours, and who can press Start |
+| `lobby { seats, names, you, host, playing, setup }` | Who is here, which seat is yours, who can press Start, and the room's settings |
 | `state { match, t, over, tiles, players, contests, late, events }` | The whole board, after every change and once a second. About 4 KB. You only get the puzzles you're on |
 | `ping { n }` | Every 2 seconds. Measures lag, and shows the line is alive |
 

@@ -18,6 +18,11 @@ export type Level = typeof LEVELS[number];
 export const BOTS = { solve: 5, slow: { easy: 1.6, normal: 1.15, hard: 0.85 } as Record<Level, number>, wrong: 0.12, defend: 0.35, neutralFirst: 0.8 };
 export const NAMES = ['Yellow', 'Ruby', 'Cobalt', 'Jade'];
 
+/** What the host of a friends' room can choose. Every other match uses the values in RULES. */
+export interface Setup { radius: number; seconds: number; kinds: number[]; bots: boolean; level: Level }   // kinds: which puzzles. bots: do computers take the empty seats
+export const SIZES = [2, 3, 4], TIMES = [60, 120, 180, 300];
+export const hexes = (radius: number) => 3 * radius * (radius + 1) + 1;
+
 type Rng = () => number;
 export const rngFrom = (a: number): Rng => () => {  // mulberry32
   a = (a + 0x6d2b79f5) | 0;
@@ -118,6 +123,14 @@ export const PIPE: Kind<Pipe, number[]> = {
 };
 // A hex's `type` is its place in this list. Puzzle and answer always come from the same entry.
 export const PUZZLES: Kind<any, any>[] = [ODD, SUM, ORDER, ECHO, PIPE];
+const ALL = PUZZLES.map((_, i) => i);
+export const STANDARD: Setup = { radius: RULES.radius, seconds: RULES.seconds, kinds: ALL, bots: true, level: 'easy' };
+/** Checks a setup from outside: a friend's message, or this browser's storage. */
+export function setupOf(v: any): Setup | null {
+  if (!v || !SIZES.includes(v.radius) || !TIMES.includes(v.seconds) || typeof v.bots !== 'boolean' || !LEVELS.includes(v.level) || !Array.isArray(v.kinds)) return null;
+  const kinds = ALL.filter(k => v.kinds.includes(k));
+  return kinds.length ? { radius: v.radius, seconds: v.seconds, kinds, bots: v.bots, level: v.level } : null;
+}
 const progress = (type: number, puzzle: any, a: Answer) => typeof a === 'number' ? 0 : type === 4 ? flow(puzzle, a).lit.length : Math.floor(a.length / [1, 3, 6, 4][type] * 5);
 
 /* ---------- the match ---------- */
@@ -152,25 +165,28 @@ export class Game {
   t = 0; over = false; events: GameEvent[] = [];
   tiles = new Map<string, Tile>(); contests = new Map<string, Contest>(); players: Player[];
   humans: Set<number>;                         // the seats people play; bots play the rest
+  radius: number; seconds: number;
+  private bots: boolean;                       // without bots, a seat nobody has taken yet keeps its corner free, and one whose player left stands still
   private rng: Rng; private ids = 0;
   private seed: number; private drawn = new Map<string, number>();   // how many puzzles each hex has given out
   private hold: number;                        // seconds a room waits for a slower connection; 0 when playing alone
 
-  constructor({ seed = Date.now(), level = 'easy' as Level, humans = [0], hold = 0 } = {}) {
+  constructor({ seed = Date.now(), humans = [0], hold = 0, radius, seconds, kinds, bots, level }: Partial<Setup> & { seed?: number; humans?: number[]; hold?: number } = {}) {
     this.seed = seed; this.rng = rngFrom(seed); this.humans = new Set(humans); this.hold = hold;
-    const R = RULES.radius;
+    this.radius = radius ?? RULES.radius; this.seconds = seconds ?? RULES.seconds; this.bots = bots ?? true;
+    const R = this.radius, types = kinds ?? ALL, slow = BOTS.slow[level ?? 'easy'];
     for (let r = -R; r <= R; r++) for (let q = -R; q <= R; q++) if (Math.abs(q + r) <= R)
       this.tiles.set(q + ',' + r, { key: q + ',' + r, q, r, type: -1, near: [], owner: null, base: false, diamond: !q && !r, since: 0, shield: 0, live: true, bridge: false });
     const used = [0, 0, 0, 0, 0];
-    for (const x of this.tiles.values()) {     // no two neighbours share a puzzle, and all five turn up about equally
+    for (const x of this.tiles.values()) {     // no two neighbours share a puzzle (unless the host left too few), and all of them turn up about equally
       x.near = NEAR.map(([a, b]) => this.tiles.get((x.q + a) + ',' + (x.r + b))).filter(n => n !== undefined);
-      const ok = [0, 1, 2, 3, 4].filter(k => !x.near.some(n => n.type === k)), least = Math.min(...ok.map(k => used[k]));
+      const beside = types.map(k => x.near.filter(n => n.type === k).length), few = Math.min(...beside), ok = types.filter((_, i) => beside[i] === few), least = Math.min(...ok.map(k => used[k]));
       x.type = pick(this.rng, ok.filter(k => used[k] <= least + 1)); used[x.type]++;
     }
     // Four of the six corners, in two facing pairs: every seat has the same surroundings.
     this.players = [[-R, R], [-R, 0], [R, -R], [R, 0]].map(([q, r], i) => {
-      const base = this.tiles.get(q + ',' + r)!; base.owner = i; base.base = true;
-      return { i, name: NAMES[i], base, in: null, late: null, frozen: 0, bonus: false, wake: 1 + this.rng() * 1.5, slow: BOTS.slow[level], duels: [0, 0], took: 0, land: new Set(), score: 0 };
+      const base = this.tiles.get(q + ',' + r)!; base.owner = this.bots || this.humans.has(i) ? i : null; base.base = true;
+      return { i, name: NAMES[i], base, in: null, late: null, frozen: 0, bonus: false, wake: 1 + this.rng() * 1.5, slow, duels: [0, 0], took: 0, land: new Set(), score: 0 };
     });
     this.remap();
   }
@@ -181,9 +197,9 @@ export class Game {
     for (const x of seen) for (const n of x.near) if (n.owner === i && n !== without) seen.add(n);
     return seen;
   }
-  remap() {                                    // ponytail: re-floods everything on each capture; fine for 37 hexes
+  remap() {                                    // ponytail: re-floods everything on each capture; fine for 61 hexes
     for (const p of this.players) {
-      p.land = this.reach(p.i);
+      p.land = p.base.owner === p.i ? this.reach(p.i) : new Set();
       p.score = [...p.land].reduce((s, x) => s + (x.diamond ? RULES.diamond : 1), 0);
       for (const x of this.tiles.values()) if (x.owner === p.i) {
         x.live = p.land.has(x);
@@ -214,7 +230,7 @@ export class Game {
     if (c.steal && !c.duel && p.bonus) { e.end += RULES.bonus; e.extra = true; p.bonus = false; }
     this.enter(c, i, e);
     if (c.owner !== null && !c.duel && c.callEnd > this.t && !this.humans.has(c.owner) && c.answers === undefined)
-      c.answers = this.rng() < BOTS.defend ? this.t + 0.6 + this.rng() * 0.7 : Infinity;
+      c.answers = this.bots && this.rng() < BOTS.defend ? this.t + 0.6 + this.rng() * 0.7 : Infinity;
     return true;
   }
   go(i: number, key: string) {                 // drop the current puzzle, unless it's a duel, and try this hex
@@ -228,6 +244,7 @@ export class Game {
     this.leave(i);
     const p = this.players[i]; p.late = null; p.frozen = 0; p.wake = this.t + 1;
     if (human) this.humans.add(i); else this.humans.delete(i);
+    if (human && p.base.owner === null) { p.base.owner = i; this.remap(); }   // their corner was kept free
   }
   private enter(c: Contest, i: number, e: Entry) {
     if (!this.humans.has(i)) e.doneAt = e.start + this.botTime(this.players[i]);
@@ -320,9 +337,9 @@ export class Game {
     }
     for (const p of this.players) {
       if (p.late && this.t > p.late.until + this.hold) p.late = null;
-      if (!this.humans.has(p.i) && !p.in && this.t >= p.wake) this.botMove(p);
+      if (this.bots && !this.humans.has(p.i) && !p.in && this.t >= p.wake) this.botMove(p);
     }
-    if (this.t >= RULES.seconds) { this.t = RULES.seconds; this.over = true; this.contests.clear(); this.players.forEach(p => { p.in = p.late = null; }); this.emit({ type: 'end' }); }
+    if (this.t >= this.seconds) { this.t = this.seconds; this.over = true; this.contests.clear(); this.players.forEach(p => { p.in = p.late = null; }); this.emit({ type: 'end' }); }
   }
   private botMove(p: Player) {
     const can = [...this.tiles.values()].filter(x => this.canPick(p.i, x));
@@ -333,5 +350,6 @@ export class Game {
     const top = Math.max(...this.players.map(o => o.score)), lead = held.filter(x => this.players[x.owner!].score === top);
     this.pick(p.i, pick(this.rng, lead.length && this.rng() < 0.5 ? lead : held).key);
   }
-  ranking() { return [...this.players].sort((a, b) => b.score - a.score); }
+  get present() { return this.players.filter(p => p.base.owner === p.i); }     // everyone, or without bots, only the seats someone has taken
+  ranking() { return this.present.sort((a, b) => b.score - a.score); }
 }

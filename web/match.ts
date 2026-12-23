@@ -64,7 +64,7 @@ export class Match {
   who(i: number) { return i === this.seat && (this.mode === 'play' || this.mode === 'end') ? 'You' : this.game.players[i].name; }
   result() {
     const rank = this.game.ranking(), top = rank.filter(p => p.score === rank[0].score).map(p => p.name), above = rank.filter(p => p.score > this.me.score).length, tie = rank.filter(p => p.score === this.me.score).length > 1;
-    return { rank, won: !above, title: above ? `${new Intl.ListFormat('en-GB').format(top)} ${top[1] ? 'tie for first' : 'wins'}. You came ${['', 'second', 'third', 'fourth'][above]}.` : tie ? 'A tie for first place' : 'You win!' };
+    return { rank, won: !above, title: above ? `${new Intl.ListFormat('en-GB').format(top)} ${top[1] ? 'tie for first' : 'wins'}. You came ${['', 'second', 'third', 'fourth', 'fifth'][above]}.` : tie ? 'A tie for first place' : 'You win!' };
   }
 
   /* ---------- what the screens do ---------- */

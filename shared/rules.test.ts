@@ -49,12 +49,17 @@ test('other sizes, times and puzzles: every seat is still in the same position, 
   }
 });
 
-test('two, three or four players: always equally far apart, on every size, and a match on any difficulty runs to its end', () => {
+test('two to five players: fairly spread on every size, and a match on any difficulty runs to its end', () => {
   for (const players of PLAYERS) for (const radius of SIZES) {
-    const g = new Game({ seed: 4, humans: [], players, radius, seconds: 60, puzzles: LEVELS[players - 2] }); expect(g.players).toHaveLength(players);
+    const g = new Game({ seed: 4, humans: [], players, radius, seconds: 60, puzzles: LEVELS[players % 3] }); expect(g.players).toHaveLength(players);
     const far = g.players.map(({ base }) => { const d = new Map([[base, 0]]); for (const [x, n] of d) for (const y of x.near) if (!d.has(y)) d.set(y, n + 1); return g.players.map(p => d.get(p.base)).sort().join(); });
-    expect(new Set(far).size).toBe(1); run(g, 61); expect(g.over).toBe(true); expect(g.ranking()).toHaveLength(players); expect(g.players.reduce((n, p) => n + p.took, 0)).toBeGreaterThan(players);
+    if (players < 5) expect(new Set(far).size).toBe(1); run(g, 61); expect(g.over).toBe(true); expect(g.ranking()).toHaveLength(players); expect(g.players.reduce((n, p) => n + p.took, 0)).toBeGreaterThan(players);
   }
+});
+
+test('five players: no seat is worth more than another', () => {   // in five of the six corners, two seats scored 19% more
+  const sum = [0, 0, 0, 0, 0]; for (let seed = 0; seed < 200; seed++) { const g = new Game({ seed, humans: [], players: 5 }); run(g, 181); g.players.forEach((p, i) => { sum[i] += p.score; }); }
+  expect(Math.max(...sum) / Math.min(...sum)).toBeLessThan(1.12);
 });
 
 test('progress is counted in fifths, whatever the length', () => {

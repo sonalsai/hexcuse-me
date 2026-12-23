@@ -122,7 +122,7 @@ test('someone sending far too many messages is ignored for the rest of that seco
   wait(1100); a.say({ type: 'pick', tile: '-2,2' }); expect(g.players[0].in).toBeTruthy();
 });
 
-const TINY: Setup = { players: 4, radius: 2, seconds: 60, kinds: [1, 3], puzzles: 'easy', bots: [false, false, false, false], level: 'easy' };
+const TINY: Setup = { players: 4, radius: 2, seconds: 60, kinds: [1, 3], puzzles: 'easy', bots: [false, false, false, false, false], level: 'easy' };
 test('the host chooses the size, time and puzzles, everyone sees it at once, and nobody else can change it', () => {
   const { room, player, wait } = setup(), a = player('ann').join(), b = player('bob').join();
   b.say({ type: 'setup', setup: TINY }); expect(room.setup).toEqual(STANDARD);
@@ -146,10 +146,16 @@ test('without computers: it takes two to start, empty corners stay free, and a l
 });
 
 test('each seat has its own computer or none: a friend gets a free seat first, and only the seats with a computer play on alone', () => {
-  const { room, player, wait } = setup(), a = player('ann'); a.setup = { ...STANDARD, bots: [true, true, false, true] }; a.join(); a.say({ type: 'start' }); const g = room.game!;
+  const { room, player, wait } = setup(), a = player('ann'); a.setup = { ...STANDARD, bots: [true, true, false, true, true] }; a.join(); a.say({ type: 'start' }); const g = room.game!;
   expect(g.present.map(p => p.i)).toEqual([0, 1, 3]); wait(30_000); expect(g.players[1].took + g.players[3].took).toBeGreaterThan(0); expect(g.players[2]).toMatchObject({ took: 0, score: 0 });
   const b = player('bob').join(), c = player('cat').join(); expect([b, c].map(x => x.last('lobby').you)).toEqual([2, 1]);
   b.wire.close(1001); c.wire.close(1001); const took = g.players.map(p => p.took); wait(40_000); expect(g.players[2].took).toBe(took[2]); expect(g.players[1].took).toBeGreaterThan(took[1]);
+});
+
+test('five friends in one room: everyone gets a seat and a colour, and a sixth is turned away', () => {
+  const { room, player } = setup(), a = player('ann').join(); a.say({ type: 'setup', setup: { ...STANDARD, players: 5 } }); expect(a.last('lobby').names).toEqual(['ann', 'Ruby', 'Cobalt', 'Jade', 'Rose']);
+  const rest = ['bob', 'cat', 'dan', 'eve'].map(n => player(n).join()); expect(rest.map(p => p.last('lobby').you)).toEqual([1, 2, 3, 4]); expect(player('fay').join().closed).toBe(BYE.full);
+  a.say({ type: 'start' }); expect([...room.game!.humans]).toEqual([0, 1, 2, 3, 4]); rest[3].say({ type: 'pick', tile: '2,0' }); expect(room.game!.players[4].in?.tile.key).toBe('2,0');
 });
 
 test('the host chooses how many can play: the rest are turned away, and nobody loses their place when it gets smaller', () => {

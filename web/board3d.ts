@@ -10,7 +10,7 @@ import { ICONS } from './icons.tsx';
 import type { Match } from './match.ts';
 
 const S = 40, W = S * Math.sqrt(3);                        // hex size and its width
-const INK = '#1d0e27', COLORS = ['#ffcf33', '#f0443e', '#3d8bfd', '#35c79a'], FREE = '#63487a', OPEN = '#8c69a9';   // the same colours as style.css
+const INK = '#1d0e27', COLORS = ['#ffcf33', '#f0443e', '#3d8bfd', '#35c79a', '#ff8fe9'], FREE = '#63487a', OPEN = '#8c69a9';   // the same colours as style.css
 const CELL = 192, ICON = ICONS.map(d => new Path2D(d)), CRACK = new Path2D('M15-24L23-14 18-5 27 3 21 11 25 17');
 const ground = (x: Tile) => new Vector3(W * (x.q + x.r / 2), 0, 1.5 * S * x.r);
 const corners = (r: number) => [0, 1, 2, 3, 4, 5].map(n => new Vector2(r * Math.sin(n * Math.PI / 3), r * Math.cos(n * Math.PI / 3)));
@@ -53,7 +53,7 @@ export function createBoard3d(host: HTMLElement, lost: () => void): Board {
   }));
   const gem = add(new Mesh(new OctahedronGeometry(1).scale(9, 12, 9), new MeshStandardMaterial({ color: '#ffffff', emissive: '#8f7fb0', roughness: 0.15, flatShading: true })), true, false, world);
   const half = new RingGeometry(29, 34.5, 24, 1, 0, Math.PI * 0.86).rotateX(-Math.PI / 2);
-  const duels = [0, 1].map(() => { const g = new Group(), arcs = [0, 1].map(n => { const a = add(new Mesh(half, new MeshBasicMaterial()), false, false, g); a.rotation.y = n * Math.PI; return a; }); world.add(g); return { g, arcs }; });   // at most two duels fit among four players
+  const duels = [0, 1].map(() => { const g = new Group(), arcs = [0, 1].map(n => { const a = add(new Mesh(half, new MeshBasicMaterial()), false, false, g); a.rotation.y = n * Math.PI; return a; }); world.add(g); return { g, arcs }; });   // at most two duels fit among five players
   const wave = new RingGeometry(S * 0.86, S, 6, 1, Math.PI / 6).rotateX(-Math.PI / 2);
   const waves = new Set<{ mesh: Mesh<BufferGeometry, MeshBasicMaterial>; age: number }>();
 

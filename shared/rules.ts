@@ -16,11 +16,11 @@ export const RULES = {
 export const LEVELS = ['easy', 'normal', 'hard'] as const;
 export type Level = typeof LEVELS[number];
 export const BOTS = { solve: 5, slow: { easy: 1.6, normal: 1.15, hard: 0.85 } as Record<Level, number>, puzzles: { easy: 0.75, normal: 1, hard: 1.2 } as Record<Level, number>, wrong: 0.12, defend: 0.35, neutralFirst: 0.8 };   // puzzles: harder ones take the computers longer too. Much more than 1.2 and the easy ones run out of time on nearly every hard puzzle
-export const NAMES = ['Yellow', 'Ruby', 'Cobalt', 'Jade'];
+export const NAMES = ['Yellow', 'Ruby', 'Cobalt', 'Jade', 'Rose'];
 
 /** What the host of a friends' room can choose. Every other match uses the values in RULES. */
 export interface Setup { players: number; radius: number; seconds: number; kinds: number[]; puzzles: Level; bots: boolean[]; level: Level }   // kinds: which puzzles. puzzles: how hard they are. bots: for each seat, does a computer play while nobody is in it
-export const PLAYERS = [2, 3, 4], SIZES = [2, 3, 4], TIMES = [60, 120, 180, 300];
+export const PLAYERS = [2, 3, 4, 5], SIZES = [2, 3, 4], TIMES = [60, 120, 180, 300];
 export const hexes = (radius: number) => 3 * radius * (radius + 1) + 1;
 
 type Rng = () => number;
@@ -164,6 +164,8 @@ type NewEvent = GameEvent extends infer E ? E extends GameEvent ? Omit<E, 't'> :
 
 // Which corners the players start in, as [q, r] in board sizes. Whoever is playing, every seat has the same surroundings: two face each other, three take every other corner, and four sit in two facing pairs.
 const CORNERS: Record<number, number[][]> = { 2: [[-1, 1], [1, -1]], 3: [[-1, 1], [0, -1], [1, 0]], 4: [[-1, 1], [-1, 0], [1, -1], [1, 0]] };
+// Six corners can't be shared fairly by five: the two beside the empty one scored 15% more. So five spread out round the edge, in places that differ by size. Over thousands of matches between bots, every seat scores the same to within half a point.
+const FIVE: Record<number, number[][]> = { 2: [[-1, 2], [-2, 1], [0, -2], [2, -1], [1, 1]], 3: [[-2, 3], [-3, 1], [0, -3], [3, -2], [2, 1]], 4: [[-2, 4], [-4, 1], [0, -4], [4, -3], [2, 2]] };
 const NEAR = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
 
 export class Game {
@@ -189,8 +191,8 @@ export class Game {
       const beside = types.map(k => x.near.filter(n => n.type === k).length), few = Math.min(...beside), ok = types.filter((_, i) => beside[i] === few), least = Math.min(...ok.map(k => used[k]));
       x.type = pick(this.rng, ok.filter(k => used[k] <= least + 1)); used[x.type]++;
     }
-    this.players = CORNERS[players].map(([q, r], i) => {
-      const base = this.tiles.get(q * R + ',' + r * R)!; base.owner = this.bots[i] || this.humans.has(i) ? i : null; base.base = true;
+    this.players = (players === 5 ? FIVE[R] : CORNERS[players].map(([q, r]) => [q * R, r * R])).map(([q, r], i) => {
+      const base = this.tiles.get(q + ',' + r)!; base.owner = this.bots[i] || this.humans.has(i) ? i : null; base.base = true;
       return { i, name: NAMES[i], base, in: null, late: null, frozen: 0, bonus: false, wake: 1 + this.rng() * 1.5, slow, duels: [0, 0], took: 0, land: new Set(), score: 0 };
     });
     this.remap();

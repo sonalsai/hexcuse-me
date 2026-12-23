@@ -1,5 +1,5 @@
 :root{color-scheme:dark;--ground:#2c1838;--plate:#1d0e27;--raise:#432a54;--ink:#f8efe3;--soft:#cdb9da;
---p0:#ffcf33;--p1:#f0443e;--p2:#3d8bfd;--p3:#35c79a;--big:'Lilita One',Rubik,system-ui,sans-serif;
+--p0:#ffcf33;--p1:#f0443e;--p2:#3d8bfd;--p3:#35c79a;--p4:#ff8fe9;--big:'Lilita One',Rubik,system-ui,sans-serif;
 --arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='30'%3E%3Cpath d='M4 3v20l5.4-4.6 3.4 7.8 4-1.7-3.4-7.7 7.1-.5z' fill='%23f8efe3' stroke='%231d0e27' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E") 4 3,default;
 --hand:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='30'%3E%3Cpath d='M4 3v20l5.4-4.6 3.4 7.8 4-1.7-3.4-7.7 7.1-.5z' fill='%23ffcf33' stroke='%231d0e27' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E") 4 3,pointer}
 *{box-sizing:border-box;min-width:0}
@@ -49,11 +49,13 @@ h1{font-size:24px;flex:1}
 #scores ol{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
 #scores li{display:flex;align-items:baseline;gap:7px;color:var(--c);font-size:14px;font-weight:500}
 #scores span,.seats b,.bars em{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#scores span{max-width:100%}
 #scores b{font:400 24px/1.1 var(--big)}
+#scores ol:has(:nth-child(5)) li{flex-direction:column;gap:0}   /* five names don't fit beside their scores on a phone */
 #share{display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:4px;background:var(--plate)}
 #share i{background:var(--c);flex:1 1 0}
 .p0{--c:var(--p0);--l:#a87a08;--r:#d9a51a}.p1{--c:var(--p1);--l:#8f1a23;--r:#be2c30}
-.p2{--c:var(--p2);--l:#1c479a;--r:#2a66c9}.p3{--c:var(--p3);--l:#146b50;--r:#239a75}
+.p2{--c:var(--p2);--l:#1c479a;--r:#2a66c9}.p3{--c:var(--p3);--l:#146b50;--r:#239a75}.p4{--c:var(--p4);--l:#94407f;--r:#cf62b8}
 .free{--c:#63487a;--l:#3b274b;--r:#4b335d}
 
 #stage{position:relative;min-height:0}

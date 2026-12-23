@@ -7,7 +7,7 @@ import { LIMITS, Room } from './room.ts';
 
 type Lobby = Extract<FromRoom, { type: 'lobby' }>;
 const triples = [0, 1, 2, 3].flatMap(a => [1, 2, 3, 4].flatMap(b => [2, 3, 4, 5].map(c => [a, b, c]))).filter(([a, b, c]) => a < b && b < c);
-const solve = (c: { type: number; puzzle?: any }) => [c.puzzle.odd, triples.find(a => c.type === 1 && SUM.judge(c.puzzle, a) === 'ok'), c.puzzle.want, c.puzzle.seq, c.puzzle.cells?.map((x: { right: number }) => x.right)][c.type];
+const solve = (c: { type: number; puzzle?: any }) => [c.puzzle.odd, triples.find(a => c.type === 1 && SUM.judge(c.puzzle, a) === 'ok'), c.puzzle.want, c.puzzle.seq, c.puzzle.cells?.map((x: { right: number }) => x.right), c.puzzle.arrows?.map((x: { at: number }) => x.at), c.puzzle.spots][c.type];
 
 function world() {
   let now = 1e6; const rooms = new Map<string, Room>();

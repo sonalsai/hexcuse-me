@@ -3,14 +3,14 @@ import {
   BufferGeometry, CanvasTexture, Color, DirectionalLight, ExtrudeGeometry, Group, HemisphereLight, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   OctahedronGeometry, PerspectiveCamera, PlaneGeometry, Quaternion, RingGeometry, Scene, ShadowMaterial, Shape, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from 'three';
-import type { Game, Tile } from '../shared/rules.ts';
-import { callsOn, look, type Board } from './board.ts';
+import { SIZES, hexes as count, type Game, type Tile } from '../shared/rules.ts';
+import { callsOn, fits, look, type Board } from './board.ts';
 import { calm } from './browser.ts';
 import { ICONS } from './icons.tsx';
 import type { Match } from './match.ts';
 
 const S = 40, W = S * Math.sqrt(3);                        // hex size and its width
-const INK = '#1d0e27', COLORS = ['#ffcf33', '#f0443e', '#3d8bfd', '#35c79a'], FREE = '#63487a', OPEN = '#8c69a9';   // the same colours as style.css
+const INK = '#1d0e27', COLORS = ['#ffcf33', '#f0443e', '#3d8bfd', '#35c79a', '#ff8fe9'], FREE = '#63487a', OPEN = '#8c69a9';   // the same colours as style.css
 const CELL = 192, ICON = ICONS.map(d => new Path2D(d)), CRACK = new Path2D('M15-24L23-14 18-5 27 3 21 11 25 17');
 const ground = (x: Tile) => new Vector3(W * (x.q + x.r / 2), 0, 1.5 * S * x.r);
 const corners = (r: number) => [0, 1, 2, 3, 4, 5].map(n => new Vector2(r * Math.sin(n * Math.PI / 3), r * Math.cos(n * Math.PI / 3)));
@@ -29,10 +29,10 @@ export function createBoard3d(host: HTMLElement, lost: () => void): Board {
   let quality = Math.min(devicePixelRatio, 2), slow = 0;
   renderer.setPixelRatio(quality); renderer.shadowMap.enabled = true;
 
-  const scene = new Scene(), camera = new PerspectiveCamera(24, 1, 100, 4000), sun = new DirectionalLight('#fff4e6', 2.4);
+  const scene = new Scene(), world = new Group(), camera = new PerspectiveCamera(24, 1, 100, 4000), sun = new DirectionalLight('#fff4e6', 2.4);
   sun.position.set(300, 340, 70); sun.castShadow = true; sun.shadow.mapSize.setScalar(2048); sun.shadow.radius = 3; sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.6;
   Object.assign(sun.shadow.camera, { left: -330, right: 330, top: 300, bottom: -300, near: 50, far: 1000 });
-  scene.add(new HemisphereLight('#ffffff', '#4a2c66', 1.2), sun);
+  scene.add(new HemisphereLight('#ffffff', '#4a2c66', 1.2), sun, world);   // world: everything standing on the table, scaled to fit it
 
   const paint = (color: string, roughness = 0.6) => new MeshStandardMaterial({ color, roughness });
   const add = <T extends Mesh>(mesh: T, cast = true, receive = true, to: Scene | Group = scene) => { mesh.castShadow = cast; mesh.receiveShadow = receive; to.add(mesh); return mesh; };
@@ -40,7 +40,7 @@ export function createBoard3d(host: HTMLElement, lost: () => void): Board {
   add(new Mesh(slab(plate, 6, 13), paint('#341d47', 0.8)));
   const floor = add(new Mesh(new PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), new ShadowMaterial({ opacity: 0.38 })), false); floor.position.y = -19;
 
-  const body = slab(corners(S * 0.955 - 2.4), 22, 2.4), hexes = add(new InstancedMesh(body, paint('#ffffff'), 37)), at = new Matrix4();
+  const body = slab(corners(S * 0.955 - 2.4), 22, 2.4), hexes = add(new InstancedMesh(body, paint('#ffffff'), count(Math.max(...SIZES))), true, true, world), at = new Matrix4();
   const chips = [[-254, -158, 1], [-226, -192, 0], [226, -192, 3], [254, -158, 2], [-254, 146, 3], [-226, 186, 2], [226, 186, 1], [254, 146, 0]];
   const loose = add(new InstancedMesh(body, paint('#ffffff'), chips.length));   // spare pieces lying next to the table
   chips.forEach(([x, z, p], i) => { loose.setMatrixAt(i, at.compose(new Vector3(x, -11.5, z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), i), new Vector3(0.3, 0.3, 0.3))); loose.setColorAt(i, new Color(COLORS[p])); });
@@ -48,12 +48,12 @@ export function createBoard3d(host: HTMLElement, lost: () => void): Board {
   const star = slab(Array.from({ length: 10 }, (_, i) => new Vector2(Math.sin(i * Math.PI / 5), Math.cos(i * Math.PI / 5)).multiplyScalar(i % 2 ? 9.5 : 21)), 2.5, 1.2).translate(0, 4.5, 0);
   const pawn = new LatheGeometry([[0, 0], [9, 0], [9.4, 2], [8, 4.5], [4.4, 8], [3.4, 15], [6, 17], [3.6, 18.5], [5.8, 21.5], [6.4, 25], [5, 28.6], [2.6, 30.4], [0, 31]].map(([x, y]) => new Vector2(x, y)), 24);
   const seats = COLORS.map(c => ({
-    star: add(new Mesh(star, paint(INK, 0.5))), pawn: add(new Mesh(pawn, paint(c, 0.35))),
+    star: add(new Mesh(star, paint(INK, 0.5)), true, true, world), pawn: add(new Mesh(pawn, paint(c, 0.35)), true, true, world),
     on: '', from: new Vector3(), to: new Vector3(), hop: 1,
   }));
-  const gem = add(new Mesh(new OctahedronGeometry(1).scale(9, 12, 9), new MeshStandardMaterial({ color: '#ffffff', emissive: '#8f7fb0', roughness: 0.15, flatShading: true })), true, false);
+  const gem = add(new Mesh(new OctahedronGeometry(1).scale(9, 12, 9), new MeshStandardMaterial({ color: '#ffffff', emissive: '#8f7fb0', roughness: 0.15, flatShading: true })), true, false, world);
   const half = new RingGeometry(29, 34.5, 24, 1, 0, Math.PI * 0.86).rotateX(-Math.PI / 2);
-  const duels = [0, 1].map(() => { const g = new Group(), arcs = [0, 1].map(n => { const a = add(new Mesh(half, new MeshBasicMaterial()), false, false, g); a.rotation.y = n * Math.PI; return a; }); scene.add(g); return { g, arcs }; });   // at most two duels fit among four players
+  const duels = [0, 1].map(() => { const g = new Group(), arcs = [0, 1].map(n => { const a = add(new Mesh(half, new MeshBasicMaterial()), false, false, g); a.rotation.y = n * Math.PI; return a; }); world.add(g); return { g, arcs }; });   // at most two duels fit among five players
   const wave = new RingGeometry(S * 0.86, S, 6, 1, Math.PI / 6).rotateX(-Math.PI / 2);
   const waves = new Set<{ mesh: Mesh<BufferGeometry, MeshBasicMaterial>; age: number }>();
 
@@ -63,7 +63,7 @@ export function createBoard3d(host: HTMLElement, lost: () => void): Board {
     const c = document.createElement('canvas'); c.width = c.height = CELL;
     const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.anisotropy = 4;
     const top = new Mesh(face, new MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })), spot = document.createElement('button');
-    spot.type = 'button'; spot.dataset.k = x.key; spots.append(spot); scene.add(top);
+    spot.type = 'button'; spot.dataset.k = x.key; spots.append(spot); world.add(top);
     return { i, ctx: c.getContext('2d')!, map, top, spot, at: ground(x), h: 0, v: 0, color: new Color(FREE), goal: new Color(), sig: '', label: '', owner: x.owner, placed: -99 };
   };
   let built: Game | undefined, tiles = new Map<string, ReturnType<typeof makeTile>>(), hot = '';
@@ -89,7 +89,7 @@ export function createBoard3d(host: HTMLElement, lost: () => void): Board {
   const rim = corners(S * 0.98);
   const place = (t: ReturnType<typeof makeTile>) => {   // puts the button exactly over the hex
     t.placed = t.h;
-    const at = rim.map(c => { p.set(t.at.x + c.x, t.h, t.at.z + c.y).project(camera); return [(p.x + 1) / 2 * width, (1 - p.y) / 2 * height]; });
+    const at = rim.map(c => { p.set(t.at.x + c.x, t.h, t.at.z + c.y).multiplyScalar(world.scale.x).project(camera); return [(p.x + 1) / 2 * width, (1 - p.y) / 2 * height]; });
     const l = Math.min(...at.map(a => a[0])), r = Math.max(...at.map(a => a[0])), u = Math.min(...at.map(a => a[1])), d = Math.max(...at.map(a => a[1]));
     Object.assign(t.spot.style, { left: `${l}px`, top: `${u}px`, width: `${r - l}px`, height: `${d - u}px`, clipPath: `polygon(${at.map(([x, y]) => `${((x - l) / (r - l) * 100).toFixed(1)}% ${((y - u) / (d - u) * 100).toFixed(1)}%`).join()})` });
   };
@@ -115,7 +115,10 @@ export function createBoard3d(host: HTMLElement, lost: () => void): Board {
     if (!width || !height) return;             // hidden on this screen
     const g = m.game, still = !!calm?.matches, calls = callsOn(m); clock += dt;
     if (g !== built) {
-      if (!tiles.size) tiles = new Map([...g.tiles.values()].map((x, i) => [x.key, makeTile(x, i)]));
+      if (tiles.size !== g.tiles.size) {       // the first board, or one of another size
+        for (const t of tiles.values()) { world.remove(t.top); t.top.material.dispose(); t.map.dispose(); t.spot.remove(); }
+        hot = ''; hexes.count = g.tiles.size; world.scale.setScalar(fits(g)); tiles = new Map([...g.tiles.values()].map((x, i) => [x.key, makeTile(x, i)]));
+      }
       for (const x of g.tiles.values()) { const t = tiles.get(x.key)!; t.sig = ''; t.owner = x.owner; }
       for (const s of seats) s.on = '';
       built = g;
@@ -138,7 +141,7 @@ export function createBoard3d(host: HTMLElement, lost: () => void): Board {
     hexes.instanceMatrix.needsUpdate = true; hexes.instanceColor!.needsUpdate = true;
 
     for (const [i, s] of seats.entries()) {    // pawns stand on their base, and hop to the hex they're working on
-      const q = g.players[i], x = q.in?.tile ?? q.base, t = tiles.get(x.key)!, who = q.in ? [...q.in.who.keys()] : [], spread = who.length > 1 ? (who.indexOf(i) - (who.length - 1) / 2) * 23 : 0;
+      const q = g.players[i]; s.star.visible = !!q; s.pawn.visible = q?.base.owner === i; if (!q) continue; const x = q.in?.tile ?? q.base, t = tiles.get(x.key)!, who = q.in ? [...q.in.who.keys()] : [], spread = who.length > 1 ? (who.indexOf(i) - (who.length - 1) / 2) * 23 : 0;
       s.to.set(t.at.x + spread, t.h, t.at.z - (q.in ? 15 : 0)); s.star.position.copy(tiles.get(q.base.key)!.at).setY(tiles.get(q.base.key)!.h);
       if (!q.in) s.to.y += 4;
       if (s.on !== x.key + who.length) { if (!s.on || still) s.hop = 1; else { s.from.copy(s.pawn.position); s.hop = 0; } s.on = x.key + who.length; }
@@ -153,7 +156,7 @@ export function createBoard3d(host: HTMLElement, lost: () => void): Board {
     }
     for (const w of waves) {
       w.age += dt / 0.55; w.mesh.scale.setScalar(0.9 + w.age); w.mesh.material.opacity = 1 - w.age;
-      if (w.age >= 1) { waves.delete(w); scene.remove(w.mesh); w.mesh.material.dispose(); }
+      if (w.age >= 1) { waves.delete(w); world.remove(w.mesh); w.mesh.material.dispose(); }
     }
     renderer.render(scene, camera);
     if (dt > 1 / 27 && !document.hidden) slow++; else if (slow) slow -= 0.5;     // a slow phone: first fewer pixels, then no shadows
@@ -163,7 +166,7 @@ export function createBoard3d(host: HTMLElement, lost: () => void): Board {
   function ripple(x: Tile) {                   // a ring spreads from a hex that was just won
     const t = tiles.get(x.key); if (!t || calm?.matches) return;
     const mesh = new Mesh<BufferGeometry, MeshBasicMaterial>(wave, new MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false })); mesh.position.set(t.at.x, 24, t.at.z);
-    scene.add(mesh); waves.add({ mesh, age: 0 });
+    world.add(mesh); waves.add({ mesh, age: 0 });
   }
   const gone = (e: Event) => { e.preventDefault(); lost(); };
   canvas.addEventListener('webglcontextlost', gone);

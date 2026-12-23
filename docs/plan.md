@@ -21,6 +21,7 @@ Each part ends with something you can play.
 | **3. 3D board and screens** | The same board in 3D, a dashboard, How to play and Settings | **Built** |
 | **4. Quick play** | One button to join strangers | **Built** |
 | **5. Daily board** | The same board for everyone each day, with a result to share | **Built** |
+| **6. Showdown** | A two-player mode with secret taps instead of puzzles. Rules in [showdown.md](showdown.md) | Designed |
 
 Before a public launch: a trademark check on the name, and a custom domain.
 

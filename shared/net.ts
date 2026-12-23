@@ -47,7 +47,7 @@ export function parse(raw: unknown): ToRoom | null {
     case 'join': return typeof m.id === 'string' && /^[\w-]{16,40}$/.test(m.id) ? { type: 'join', id: m.id, ...m.back === true && { back: true }, name: nameOf(m.name), setup: setupOf(m.setup) ?? undefined } : null;
     case 'setup': { const setup = setupOf(m.setup); return setup && { type: 'setup', setup }; }
     case 'pick': return typeof m.tile === 'string' ? { type: 'pick', tile: m.tile } : null;
-    case 'answer': return whole(m.contest, 1e6) && (whole(m.answer, 11) || Array.isArray(m.answer) && m.answer.length <= 6 && m.answer.every((v: unknown) => whole(v, 11))) ? { type: 'answer', contest: m.contest, answer: m.answer } : null;
+    case 'answer': return whole(m.contest, 1e6) && (whole(m.answer, 11) || Array.isArray(m.answer) && m.answer.length <= 9 && m.answer.every((v: unknown) => whole(v, 11))) ? { type: 'answer', contest: m.contest, answer: m.answer } : null;
     case 'defend': return whole(m.contest, 1e6) ? { type: 'defend', contest: m.contest } : null;
     case 'start': case 'leave': case 'back': return { type: m.type };
     case 'pong': return Number.isFinite(m.n) ? { type: 'pong', n: m.n } : null;

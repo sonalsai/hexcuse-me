@@ -103,8 +103,8 @@ test('an empty room stops, and a forgotten lobby closes', () => {
 });
 
 test('broken and hostile messages are ignored', () => {
-  const bad = ['', 'hello', 'null', '[]', '7', '{"type":"pick"}', '{"type":"pick","tile":{}}', '{"type":"join","id":"short"}', '{"type":"join","id":"<script>alert(1)</script>"}', '{"type":"setup"}', '{"type":"setup","setup":{"radius":9,"seconds":180,"kinds":[0],"bots":true,"level":"easy"}}', '{"type":"setup","setup":{"radius":3,"seconds":180,"kinds":[],"bots":true,"level":"easy"}}', '{"type":"setup","setup":{"radius":3,"seconds":180,"kinds":[0],"bots":true,"level":"god"}}',
-    '{"type":"answer","contest":1,"answer":"x"}', '{"type":"answer","contest":1,"answer":[1,2,3,4,5,6,7]}', '{"type":"answer","contest":1,"answer":[-1]}', '{"type":"answer","contest":1.5,"answer":1}', '{"type":"defend"}', 'x'.repeat(5000), new ArrayBuffer(8), undefined];
+  const bad = ['', 'hello', 'null', '[]', '7', '{"type":"pick"}', '{"type":"pick","tile":{}}', '{"type":"join","id":"short"}', '{"type":"join","id":"<script>alert(1)</script>"}', '{"type":"setup"}', '{"type":"setup","setup":{"players":9,"puzzles":"easy","radius":3,"seconds":180,"kinds":[0],"bots":[true,true,true,true],"level":"easy"}}', '{"type":"setup","setup":{"players":4,"puzzles":"god","radius":3,"seconds":180,"kinds":[0],"bots":[true,true,true,true],"level":"easy"}}', '{"type":"setup","setup":{"players":4,"puzzles":"easy","radius":3,"seconds":180,"kinds":[0],"bots":true,"level":"easy"}}', '{"type":"setup","setup":{"players":4,"puzzles":"easy","radius":3,"seconds":180,"kinds":[0],"bots":[true],"level":"easy"}}', '{"type":"setup","setup":{"players":4,"puzzles":"easy","radius":9,"seconds":180,"kinds":[0],"bots":[true,true,true,true],"level":"easy"}}', '{"type":"setup","setup":{"players":4,"puzzles":"easy","radius":3,"seconds":180,"kinds":[],"bots":[true,true,true,true],"level":"easy"}}', '{"type":"setup","setup":{"players":4,"puzzles":"easy","radius":3,"seconds":180,"kinds":[0],"bots":[true,true,true,true],"level":"god"}}',
+    '{"type":"answer","contest":1,"answer":"x"}', '{"type":"answer","contest":1,"answer":[1,2,3,4,5,6,7,8,9,10]}', '{"type":"answer","contest":1,"answer":[-1]}', '{"type":"answer","contest":1.5,"answer":1}', '{"type":"defend"}', 'x'.repeat(5000), new ArrayBuffer(8), undefined];
   for (const m of bad) expect(parse(m)).toBe(null);
   const { room, a, g, wait } = started(); for (const m of bad) room.message(a.wire, m);
   for (const tile of ['__proto__', '9,9', '0,0', '-3,3']) a.say({ type: 'pick', tile }); expect(g.players[0].in).toBe(null);
@@ -122,11 +122,11 @@ test('someone sending far too many messages is ignored for the rest of that seco
   wait(1100); a.say({ type: 'pick', tile: '-2,2' }); expect(g.players[0].in).toBeTruthy();
 });
 
-const TINY: Setup = { radius: 2, seconds: 60, kinds: [1, 3], bots: false, level: 'easy' };
+const TINY: Setup = { players: 4, radius: 2, seconds: 60, kinds: [1, 3], puzzles: 'easy', bots: [false, false, false, false], level: 'easy' };
 test('the host chooses the size, time and puzzles, everyone sees it at once, and nobody else can change it', () => {
   const { room, player, wait } = setup(), a = player('ann').join(), b = player('bob').join();
   b.say({ type: 'setup', setup: TINY }); expect(room.setup).toEqual(STANDARD);
-  a.say({ type: 'setup', setup: { ...TINY, bots: true } }); expect(b.last('lobby').setup).toEqual({ ...TINY, bots: true });
+  a.say({ type: 'setup', setup: { ...TINY, bots: STANDARD.bots } }); expect(b.last('lobby').setup).toEqual({ ...TINY, bots: STANDARD.bots });
   a.say({ type: 'start' }); expect(b.last('state').tiles).toHaveLength(19); expect(b.last('state').tiles.every(([type]) => type === 1 || type === 3)).toBe(true);
   a.say({ type: 'setup', setup: STANDARD }); expect(room.setup.radius).toBe(2);   // not in the middle of a match
   wait(60_100); expect(a.last('state').over).toBe(true); expect(a.last('state').t).toBe(60);
@@ -143,6 +143,29 @@ test('without computers: it takes two to start, empty corners stay free, and a l
   const c = player('cat').join(); expect(c.last('lobby').you).toBe(2); expect(a.game.present.map(p => p.i)).toEqual([0, 1, 2]);
   b.wire.close(1001); wait(20_000); expect(g.players[1]).toMatchObject({ in: null, score: 1 }); expect(a.game.ranking()).toHaveLength(3);   // whoever drops out keeps their land, and stands still
   const back = player('bob').join(); expect(back.last('lobby')).toMatchObject({ you: 1, names: ['ann', 'bob', 'cat', 'Jade'] });
+});
+
+test('each seat has its own computer or none: a friend gets a free seat first, and only the seats with a computer play on alone', () => {
+  const { room, player, wait } = setup(), a = player('ann'); a.setup = { ...STANDARD, bots: [true, true, false, true] }; a.join(); a.say({ type: 'start' }); const g = room.game!;
+  expect(g.present.map(p => p.i)).toEqual([0, 1, 3]); wait(30_000); expect(g.players[1].took + g.players[3].took).toBeGreaterThan(0); expect(g.players[2]).toMatchObject({ took: 0, score: 0 });
+  const b = player('bob').join(), c = player('cat').join(); expect([b, c].map(x => x.last('lobby').you)).toEqual([2, 1]);
+  b.wire.close(1001); c.wire.close(1001); const took = g.players.map(p => p.took); wait(40_000); expect(g.players[2].took).toBe(took[2]); expect(g.players[1].took).toBeGreaterThan(took[1]);
+});
+
+test('the host chooses how many can play: the rest are turned away, and nobody loses their place when it gets smaller', () => {
+  const { room, player } = setup(), [a, b, c, d] = ['ann', 'bob', 'cat', 'dan'].map(n => player(n)); a.join(); b.join(); c.join(); d.join();
+  b.wire.close(1001); a.say({ type: 'setup', setup: { ...STANDARD, players: 2 } });   // three people are here, so three it is
+  expect(a.last('lobby')).toMatchObject({ seats: [true, true, true], names: ['ann', 'dan', 'cat'], you: 0, host: 0, setup: { players: 3 } }); expect(d.last('lobby').you).toBe(1);
+  const e = player('eve').join(); expect(e.closed).toBe(BYE.full);
+  a.say({ type: 'start' }); expect(room.game!.players).toHaveLength(3); expect(d.last('state').players).toHaveLength(3); d.say({ type: 'pick', tile: '1,-3' }); expect(room.game!.players[1].in?.tile.key).toBe('1,-3');
+});
+
+test('every answer to every puzzle fits through the message check, whatever the difficulty', () => {
+  for (const puzzles of ['easy', 'normal', 'hard'] as const) for (const kind of [0, 1, 2, 3, 4]) {
+    const { room, player, wait, calm } = setup(), a = player('ann'); a.setup = { ...STANDARD, kinds: [kind], puzzles }; a.join(); a.say({ type: 'start' }); calm(); a.say({ type: 'pick', tile: '-2,2' });
+    const c = a.game.players[0].in!, triple = [0, 1, 2, 3, 4, 5].flatMap(x => [0, 1, 2, 3, 4, 5].flatMap(y => [0, 1, 2, 3, 4, 5].map(z => [x, y, z]))).find(t => kind === 1 && SUM.judge(c.puzzle, t) === 'ok');
+    a.say({ type: 'answer', contest: c.id, answer: kind === 1 ? triple! : solve(c) }); wait(300); expect(room.game!.players[0].took).toBe(1);
+  }
 });
 
 test('names are cleaned before anyone sees them', () => {

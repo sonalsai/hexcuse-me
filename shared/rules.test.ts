@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { BOTS, ECHO, Game, ODD, ORDER, PIPE, RULES, SIZES, SUM, flow, hexes, rngFrom, type Answer, type Contest } from './rules.ts';
+import { BOTS, ECHO, Game, LEVELS, ODD, ORDER, PIPE, PLAYERS, PUZZLES, RULES, SIZES, SUM, flow, hexes, rngFrom, type Answer, type Contest } from './rules.ts';
 
 const triples = [0, 1, 2, 3, 4, 5].flatMap(a => [0, 1, 2, 3, 4, 5].flatMap(b => [0, 1, 2, 3, 4, 5].map(c => [a, b, c]))).filter(([a, b, c]) => a < b && b < c);
 const run = (g: Game, s: number) => { for (let t = 0; t < s - 1e-9; t += 0.05) g.tick(0.05); };
@@ -21,6 +21,19 @@ test('every generated puzzle can be solved, and none arrives already solved', ()
   expect(bad).toEqual([]);
 });
 
+test('easy and hard puzzles can be solved too, and none arrives already solved', () => {
+  const r = rngFrom(2), bad: unknown[] = [], ok = (yes: boolean, what: unknown) => { if (!yes) bad.push(what); };
+  for (const level of LEVELS) for (let n = 0; n < 1500; n++) {
+    const [length, cells] = { easy: [3, 4], normal: [4, 5], hard: [5, 7] }[level];
+    const odd = ODD.gen(r, level); ok(odd.tilt.length === 12 && ODD.judge(odd, odd.odd) === 'ok', odd);
+    const sum = SUM.gen(r, level), ways = triples.filter(a => SUM.judge(sum, a) === 'ok').length; ok(level === 'easy' ? ways >= 4 : level === 'hard' ? ways === 1 || ways === 2 : ways >= 1, sum);
+    const order = ORDER.gen(r, level); ok(ORDER.judge(order, order.want) === 'ok' && order.want.length === 6 && (level === 'hard' ? order.spots!.every((s, i) => new Set(s).size === order.dots[i]) : !order.spots), order);
+    const echo = ECHO.gen(r, level); ok(echo.seq.length === length && ECHO.judge(echo, echo.seq) === 'ok', echo);
+    const pipe = PIPE.gen(r, level), right = pipe.cells.map(c => c.right); ok(pipe.cells.length === cells && PIPE.judge(pipe, pipe.cells.map(c => c.turn)) === 'part' && PIPE.judge(pipe, right) === 'ok' && flow(pipe, right).lit.length === cells, pipe);
+  }
+  expect(bad).toEqual([]);
+});
+
 test('37 hexes, every seat equally far from its rivals, neighbours never share a puzzle', () => {
   const g = quiet(); expect(g.tiles.size).toBe(37);
   const far = g.players.map(({ base }) => { const d = new Map([[base, 0]]); for (const [x, n] of d) for (const y of x.near) if (!d.has(y)) d.set(y, n + 1); return g.players.map(p => d.get(p.base)).sort().join(); });
@@ -33,6 +46,22 @@ test('other sizes, times and puzzles: every seat is still in the same position, 
     const g = new Game({ seed: 3, humans: [], radius, kinds, seconds: 60 }), used = [...g.tiles.values()].map(x => x.type); expect(g.tiles.size).toBe(hexes(radius)); expect([...new Set(used)].sort()).toEqual(kinds);
     const far = g.players.map(({ base }) => { const d = new Map([[base, 0]]); for (const [x, n] of d) for (const y of x.near) if (!d.has(y)) d.set(y, n + 1); return g.players.map(p => d.get(p.base)).sort().join(); });
     expect(new Set(far).size).toBe(1); run(g, 61); expect([g.over, g.t]).toEqual([true, 60]); expect(g.players.every(p => p.took > 0)).toBe(true);
+  }
+});
+
+test('two, three or four players: always equally far apart, on every size, and a match on any difficulty runs to its end', () => {
+  for (const players of PLAYERS) for (const radius of SIZES) {
+    const g = new Game({ seed: 4, humans: [], players, radius, seconds: 60, puzzles: LEVELS[players - 2] }); expect(g.players).toHaveLength(players);
+    const far = g.players.map(({ base }) => { const d = new Map([[base, 0]]); for (const [x, n] of d) for (const y of x.near) if (!d.has(y)) d.set(y, n + 1); return g.players.map(p => d.get(p.base)).sort().join(); });
+    expect(new Set(far).size).toBe(1); run(g, 61); expect(g.over).toBe(true); expect(g.ranking()).toHaveLength(players); expect(g.players.reduce((n, p) => n + p.took, 0)).toBeGreaterThan(players);
+  }
+});
+
+test('progress is counted in fifths, whatever the length', () => {
+  for (const puzzles of LEVELS) for (const type of [1, 2, 3, 4]) {
+    const g = new Game({ seed: 6, humans: [0], kinds: [type], puzzles }); g.players.forEach(p => { p.wake = Infinity; }); g.pick(0, '-2,2'); const c = g.players[0].in!, all = solve(c) as number[];
+    if (type < 4) { g.answer(0, all.slice(0, -1)); expect(c.who.get(0)!.done).toBe(Math.floor(5 * (all.length - 1) / all.length)); }
+    expect(PUZZLES[type].judge(c.puzzle, all)).toBe('ok'); expect(g.answer(0, all)).toBe('ok');
   }
 });
 

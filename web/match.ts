@@ -7,7 +7,7 @@ import { forget, past, remember, type Played } from './history.ts';
 import { connect, midDaily, playDaily, quickPlay, type Link, type Online } from './online.ts';
 import { beep, toggleSound } from './sound.ts';
 
-const demo = (setup?: Setup) => new Game({ ...setup, humans: [], bots: true, level: 'normal' });   // the bots playing behind the menu, and behind a room, on the board the host chose
+const demo = (room?: Match['online']) => new Game({ ...room?.setup, humans: [], bots: room?.setup?.bots.map((b, i) => b || room.seats[i]), level: 'normal' });   // the bots playing behind the menu, and behind a room, on the board and in the seats that will be used
 const lastSetup = () => { try { return setupOf(JSON.parse(read('room') ?? 'null')); } catch { return null; } };
 
 export const PAGES = ['home', 'daily', 'practice', 'how', 'settings'] as const;
@@ -48,8 +48,8 @@ export class Match {
   get waiting() { const e = this.me.in?.who.get(this.seat); return !!e && this.game.t < e.start; }
   get quick() { return this.online?.code === ''; }
   get daily() { return this.online?.code === 'daily'; }
-  get covered() { return this.online?.setup?.bots !== false; }   // does a computer play for someone who drops out?
-  get alone() { const o = this.online; return !this.covered && o!.seats.filter(Boolean).length < 2; }   // nobody to play against, so the match can't start
+  covered(i = this.seat) { return this.online?.setup?.bots[i] !== false; }   // does a computer play on if this player drops out?
+  get alone() { const o = this.online; return !!o?.setup && o.seats.filter((here, i) => here || this.covered(i)).length < 2; }   // nobody to play against, so the match can't start
   get auto() { return this.quick || this.daily; }   // no host: it starts by itself, and it's over when it's over
   get away() { return this.mode === 'play' && this.auto && !this.online!.seats[this.seat]; }   // I stopped tapping, and a computer is playing for me
   get startsIn() { return Math.max(0, Math.ceil(((this.online?.starts ?? 0) - performance.now()) / 1000)); }
@@ -89,9 +89,13 @@ export class Match {
   }
   configure(part: Partial<Setup>) {            // the host changes the room's settings
     const o = this.online!; o.setup = { ...o.setup!, ...part }; save('room', JSON.stringify(o.setup));
-    this.net!.send({ type: 'setup', setup: o.setup }); this.game = demo(o.setup); this.refresh();
+    this.net!.send({ type: 'setup', setup: o.setup }); this.game = demo(o); this.refresh();
   }
-  settle() { this.mode = 'lobby'; this.game = demo(this.online!.setup); this.refresh(); }   // from the results back to the room, to change its settings
+  setBot(i: number, on: boolean) {             // for an empty seat. The seats with people in them follow: once every computer is off, nobody who drops out gets one either
+    const { seats, setup } = this.online!, bots = setup!.bots.map((b, k) => k === i ? on : b), some = seats.some((here, k) => !here && bots[k]);
+    this.configure({ bots: bots.map((b, k) => seats[k] ? some : b) });
+  }
+  settle() { this.mode = 'lobby'; this.game = demo(this.online); this.refresh(); }   // from the results back to the room, to change its settings
   private compare() {                          // more people finish through the day, so ask each time
     const t = this.try; this.standing = null;
     if (t?.score != null && t.day === today()) fetch(`/daily/${t.day}/${t.score}`).then(r => r.json()).then(s => { this.standing = s; this.refresh(true); }).catch(() => { /* offline: the result shows without it */ });
@@ -151,25 +155,27 @@ export class Match {
   }
   private receive(m: FromRoom) {
     if (m.type === 'lobby') {
-      const { you, seats, names, host, playing, setup, wait, daily } = m, o = this.online!, was = JSON.stringify(o.setup);
+      const { you, seats, names, host, playing, setup, wait, daily } = m, o = this.online!, look = () => JSON.stringify(o.setup && [o.setup, o.seats]), was = look(), ended = this.mode === 'play' && !playing;
       if (playing || host !== you || o.host !== you) o.setup = setup;   // while I'm the one choosing, mine is newer than what comes back
-      if (this.mode === 'play' && !playing) { this.mode = 'lobby'; this.game = demo(o.setup); }   // the match ended while I was away
-      if (this.mode === 'lobby' && JSON.stringify(o.setup) !== was) this.game = demo(o.setup);
+      else if (o.setup) o.setup = { ...o.setup, players: Math.max(o.setup.players, seats.filter(Boolean).length) };   // unless someone came in just as I left no room for them
+      if (this.mode === 'end' && you !== this.seat) this.mode = 'lobby';   // my seat is gone and I got another, so these results no longer fit
+      if (ended) this.mode = 'lobby';          // the match ended while I was away
       if (this.mode === 'play') this.callThem(names);
-      if (this.mode === 'play') seats.forEach((here, i) => { if (i !== you && here !== o.seats[i]) this.said = this.last = this.game.players[i].name + (here ? ' joined.' : ` dropped out.${this.covered ? ' A computer plays on.' : ''}`); });
+      if (this.mode === 'play') seats.forEach((here, i) => { if (i !== you && here !== o.seats[i]) this.said = this.last = this.game.players[i].name + (here ? ' joined.' : ` dropped out.${this.covered(i) ? ' A computer plays on.' : ''}`); });
       if (this.mode === 'lobby' && this.quick) { const n = seats.filter(Boolean).length; if (n !== o.seats.filter(Boolean).length) { this.said = n === 1 ? 'You are the first one here.' : `${n} of 4 players are here.`; if (n > 1) beep(440); } }
       if (daily?.counts) this.try = beginTry(daily.day);
       this.seat = you; Object.assign(o, { seats, names, host, daily, starts: wait === undefined ? undefined : performance.now() + wait });
+      if (this.mode === 'lobby' && (ended || look() !== was)) this.game = demo(o);
     }
     if (m.type === 'state') {
-      if (m.match !== this.round) { this.round = m.match; this.begin(new Game({ ...this.online!.setup, humans: [] })); this.callThem(this.online!.names); if (m.t > 2) this.last = `${this.covered ? 'You took over from a computer.' : 'The match is on.'} Pick a hex with a white edge.`; }
+      if (m.match !== this.round) { this.round = m.match; this.begin(new Game({ ...this.online!.setup, humans: [] })); this.callThem(this.online!.names); if (m.t > 2) this.last = `${this.covered() ? 'You took over from a computer.' : 'The match is on.'} Pick a hex with a white edge.`; }
       const events = unpack(this.game, m, this.seat), e = this.me.in?.who.get(this.seat); if (e) this.began = e.start;
       if (this.mode === 'play') { events.forEach(e => this.hear(e)); if (this.game.over) this.finish(); }
     }
     this.refresh();
   }
 
-  private callThem(names: string[]) { names.forEach((name, i) => { this.game.players[i].name = name; }); }
+  private callThem(names: string[]) { this.game.players.forEach((p, i) => { p.name = names[i] ?? p.name; }); }
 
   /* ---------- the loop ---------- */
   step(dt: number) {
@@ -179,16 +185,16 @@ export class Match {
     const e = this.me.in?.who.get(this.seat); if (e) this.began = e.start;
     for (const e of this.game.events.splice(0)) if (this.mode === 'play') this.hear(e);
     if (this.game.over && this.mode === 'play') this.finish();
-    else if (this.game.over && this.mode !== 'end') this.game = demo(this.online?.setup);
+    else if (this.game.over && this.mode !== 'end') this.game = demo(this.online);
     this.refresh();
     for (const f of this.frames) f(dt);
   }
   private finish() {
     const { away } = this; this.mode = 'end'; const { title, won, rank } = this.result(), { score, took, duels } = this.me;
     const place = 1 + rank.filter(p => p.score > score).length;
-    const s = this.online?.setup, custom = !!s && !(s.bots && s.radius === STANDARD.radius && s.seconds === STANDARD.seconds && s.kinds.length === PUZZLES.length), usual = this.past.filter(p => !p.custom);
+    const s = this.online?.setup, custom = !!s && !(this.game.present.length === 4 && s.radius === STANDARD.radius && s.seconds === STANDARD.seconds && s.kinds.length === PUZZLES.length && s.puzzles === STANDARD.puzzles), usual = this.past.filter(p => !p.custom);
     this.record = !away && !custom && usual.length > 0 && score > Math.max(...usual.map(p => p.score));   // a bigger board or a longer match isn't a fair comparison
-    if (!away) remember({ at: Date.now(), place, score, took, duels: [...duels], friends: !!this.net && !this.auto, ...this.quick && { quick: true }, ...this.daily && { daily: true }, ...custom && { custom }, level: this.level, times: this.times.map(t => [t.length, t.reduce((s, x) => s + x, 0)]) });
+    if (!away) remember({ at: Date.now(), place, score, took, duels: [...duels], friends: !!this.net && !this.auto, ...this.quick && { quick: true }, ...this.daily && { daily: true }, ...custom && { custom }, level: this.level, times: this.times.map(t => s && s.puzzles !== STANDARD.puzzles ? [0, 0] : [t.length, t.reduce((s, x) => s + x, 0)]) });   // my average speeds are for the usual puzzles
     this.past = past(); if (this.auto) { this.net!.close(); this.net = undefined; }   // strangers don't play again together
     if (this.online?.daily?.counts && !away) { this.try = finishTry(this.try!, score, place, this.game); this.standing = null; setTimeout(() => this.compare(), 1000); }   // a moment for my own score to be counted
     this.said = title; beep(...(won ? [523, 659, 784] : [330, 262]));

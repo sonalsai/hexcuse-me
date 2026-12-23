@@ -92,7 +92,19 @@ A match room is one Durable Object, named after the code in the link (`/#abc234`
 
 **Joining:** press "Play with friends", copy the link and send it. Whoever has been in the room longest presses Start. Bots take the empty seats, and a friend who arrives late takes over a bot.
 
-**Room settings:** the host chooses 19, 37 or 61 hexes, 1, 2, 3 or 5 minutes, which puzzles are in, and the computers: none, easy, normal or hard. Friends see every change as it happens. The browser remembers the last choice for the next room. Without computers it takes two people to start, an empty corner stays free until someone takes it, and whoever drops out keeps their land but stands still. Matches with a different size, time or puzzles, or without computers, don't count towards your best score.
+**Room settings:** the host chooses 2, 3 or 4 players, 19, 37 or 61 hexes, 1, 2, 3 or 5 minutes, which puzzles are in, how hard they are, how good the computers are, and for each empty slot whether a computer plays it or it stays free. A friend who joins gets a free slot first, and then takes over from a computer. Friends see every change as it happens. The browser remembers the last choice for the next room. It takes two players to start, people or computers. A free slot's corner stays empty until someone takes it. With every computer off, whoever drops out keeps their land but stands still. The number of players can't go below the number of people in the room, and whoever loses their slot moves to a free one. Matches with a different size, time, puzzles or difficulty, or fewer than four players, don't count towards your best score.
+
+**Difficulty:** easy, normal or hard. Every other match uses normal.
+
+| Puzzle | Easy | Normal | Hard |
+|---|---|---|---|
+| Odd Hex | Shapes nearly upright | Shapes leaning | Shapes turned up to 90 degrees |
+| Exact Sum | Dice up to 4, many answers | Dice up to 6 | Up to 9 dots, one or two answers |
+| Tap in Order | 1 to 6 dots | 1 to 9 dots | 1 to 9 dots, scattered |
+| Echo | 3 flashes | 4 | 5 |
+| Pipe Turn | 4 pipes | 5 | 7 |
+
+Computers take 25% less time on easy puzzles and 20% more on hard ones.
 
 **Names:** asked for once, before anything else, and kept in the browser. The room cleans them and cuts them to 12 characters.
 
@@ -113,7 +125,7 @@ Short JSON messages over one WebSocket.
 | Browser sends | Meaning |
 |---|---|
 | `join { id, name, setup }` | `id` is random and kept by the tab, so you get your own seat back after a drop. `setup` is what you chose last time, used if you're the first one in |
-| `setup { setup }` | Only from the host, before a match: `radius`, `seconds`, `kinds`, `bots`, `level` |
+| `setup { setup }` | Only from the host, before a match: `players`, `radius`, `seconds`, `kinds`, `puzzles`, `bots`, `level` |
 | `start` | Only from the host |
 | `pick { tile }` | I want this hex |
 | `answer { contest, answer }` | My answer so far. Rivals see how far along you are |

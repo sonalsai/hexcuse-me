@@ -9,10 +9,10 @@ export interface Played {
 const KEEP = 200;
 
 const n = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0, pair = (v: unknown) => Array.isArray(v) && v.length === 2 && v.every(n);
-const ok = (p: Played) => !!p && [p.at, p.score, p.took].every(n) && [1, 2, 3, 4, 5].includes(p.place) && pair(p.duels) && typeof p.friends === 'boolean' && LEVELS.includes(p.level) && Array.isArray(p.times) && p.times.length === PUZZLES.length && p.times.every(pair);
+const ok = (p: Played) => !!p && [p.at, p.score, p.took].every(n) && [1, 2, 3, 4, 5].includes(p.place) && pair(p.duels) && typeof p.friends === 'boolean' && LEVELS.includes(p.level) && Array.isArray(p.times) && p.times.length >= 5 && p.times.length <= PUZZLES.length && p.times.every(pair);   // the game started with five puzzles, and older matches know nothing of the later ones
 
 /** Newest first. Anything damaged is left out. */
-export function past(): Played[] { try { const all = JSON.parse(read('matches') ?? '[]'); return Array.isArray(all) ? all.filter(ok) : []; } catch { return []; } }
+export function past(): Played[] { try { const all = JSON.parse(read('matches') ?? '[]'); return Array.isArray(all) ? all.filter(ok).map(p => ({ ...p, times: PUZZLES.map((_, i) => p.times[i] ?? [0, 0]) })) : []; } catch { return []; } }
 export const remember = (p: Played) => save('matches', JSON.stringify([p, ...past()].slice(0, KEEP)));   // reads again first, so two open tabs don't lose each other's matches
 export const forget = () => save('matches', '[]');
 

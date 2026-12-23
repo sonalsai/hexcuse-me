@@ -7,8 +7,12 @@ const one = (p: Partial<Played> = {}): Played => ({ at: 1, place: 2, score: 9, t
 afterEach(() => { vi.unstubAllGlobals(); });
 
 test('the dashboard adds matches up, and shows no speed for a puzzle never solved', () => {
-  expect(summary([])).toMatchObject({ matches: 0, wins: 0, best: 0, speeds: [null, null, null, null, null] });
-  expect(summary([one(), one({ place: 1, score: 14, times: [[1, 2], [0, 0], [0, 0], [0, 0], [1, 3]] })])).toEqual({ matches: 2, wins: 1, best: 14, took: 16, won: 2, lost: 4, speeds: [4, null, null, null, 5] });
+  expect(summary([])).toMatchObject({ matches: 0, wins: 0, best: 0, speeds: Array(7).fill(null) });
+  storage(); remember(one()); remember(one({ place: 1, score: 14, times: [[1, 2], [0, 0], [0, 0], [0, 0], [1, 3], [0, 0], [2, 8]] })); expect(summary(past())).toEqual({ matches: 2, wins: 1, best: 14, took: 16, won: 2, lost: 4, speeds: [4, null, null, null, 5, null, 4] });
+});
+
+test('matches from when there were five puzzles still count', () => {
+  storage({ 'hexcuse-matches': JSON.stringify([one()]) }); expect(past()[0].times).toEqual([[2, 10], [0, 0], [0, 0], [0, 0], [1, 7], [0, 0], [0, 0]]); expect(summary(past()).speeds).toEqual([5, null, null, null, 7, null, null]);
 });
 
 test('matches are kept newest first, up to 200, and can be cleared', () => {

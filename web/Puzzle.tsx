@@ -1,6 +1,6 @@
-// The five puzzles on screen. Each reports what was tapped through submit() and shows the verdict.
-import { useEffect, useRef, useState, type ComponentType } from 'react';
-import { flow, type Answer, type Echo, type Odd, type Order, type Pipe, type Sum, type Verdict } from '../shared/rules.ts';
+// The puzzles on screen. Each reports what was tapped through submit() and shows the verdict.
+import { useEffect, useRef, useState, type ComponentType, type CSSProperties } from 'react';
+import { blocker, flow, type Answer, type Arrow, type Echo, type Fly, type Odd, type Order, type Pipe, type Sum, type Verdict, type Wings } from '../shared/rules.ts';
 import { beep } from './sound.ts';
 
 type Submit = (a: Answer) => Verdict | 'wait';   // 'wait': not listening right now
@@ -12,7 +12,7 @@ const Pips = ({ n, at = PIPS[n - 1] }: { n: number; at?: number[] }) => <svg vie
 
 function useFlash() {                          // lights a button up for a moment
   const [lit, setLit] = useState<Record<number, string>>({});
-  const flash = (i: number, look: 'on' | 'bad', ms: number) => { setLit(l => ({ ...l, [i]: look })); setTimeout(() => setLit(l => ({ ...l, [i]: '' })), ms); };
+  const flash = (i: number, look: 'on' | 'bad' | 'block', ms: number) => { setLit(l => ({ ...l, [i]: look })); setTimeout(() => setLit(l => ({ ...l, [i]: '' })), ms); };
   return [lit, flash] as const;
 }
 
@@ -24,14 +24,19 @@ function OddHex({ p, submit }: Props<Odd>) {
   </button>);
 }
 
-function ExactSum({ p, submit }: Props<Sum>) {
+function usePicks(submit: Submit) {            // pick a few in any order. A second tap takes one back, and a wrong set clears them all
   const [got, setGot] = useState<number[]>([]), [lit, flash] = useFlash();
   const tap = (i: number) => {
     const next = got.includes(i) ? got.filter(j => j !== i) : [...got, i], v = submit(next);
     if (v === 'no') { next.forEach(j => flash(j, 'bad', 600)); setGot([]); } else if (v !== 'wait') setGot(next);
   };
+  return (i: number) => ({ type: 'button' as const, 'aria-pressed': got.includes(i), className: got.includes(i) ? 'on' : lit[i], onClick: () => tap(i) });
+}
+
+function ExactSum({ p, submit }: Props<Sum>) {
+  const pick = usePicks(submit);
   return <><p><span className="sr">Make </span>{p.sum}</p>
-    {p.dice.map((n, i) => <button key={i} type="button" aria-label={`Die ${n}`} aria-pressed={got.includes(i)} className={got.includes(i) ? 'on' : lit[i]} onClick={() => tap(i)}><Pips n={n} /></button>)}</>;
+    {p.dice.map((n, i) => <button key={i} aria-label={`Die ${n}`} {...pick(i)}><Pips n={n} /></button>)}</>;
 }
 
 function TapInOrder({ p, submit }: Props<Order>) {
@@ -74,7 +79,33 @@ function PipeTurn({ p, submit }: Props<Pipe>) {
   </>;
 }
 
-const SCREENS: [string, ComponentType<Props<any>>][] = [['odd', OddHex], ['sum', ExactSum], ['order', TapInOrder], ['echo', EchoPads], ['pipe', PipeTurn]];   // in the order of PUZZLES
+function FlyAway({ p, submit }: Props<Fly>) {
+  const [got, setGot] = useState<number[]>([]), [lit, flash] = useFlash();
+  const tap = (a: Arrow) => {
+    const v = submit([...got, a.at]), wall = blocker(p.arrows.filter(x => !got.includes(x.at)), a);
+    if (v === 'no') { flash(a.at, 'bad', 1200); if (wall) flash(wall.at, 'block', 1200); } else if (v !== 'wait') setGot([...got, a.at]);   // shows what was in the way
+  };
+  return Array.from({ length: 12 }, (_, at) => {
+    const a = p.arrows.find(x => x.at === at), gone = got.includes(at);
+    return a ? <button key={at} type="button" aria-label={`Row ${(at >> 2) + 1}, column ${at % 4 + 1}, points ${['up', 'right', 'down', 'left'][a.way]}`} className={gone ? 'gone' : lit[at]} disabled={gone} style={{ '--x': [0, 1, 0, -1][a.way], '--y': [-1, 0, 1, 0][a.way] } as CSSProperties} onClick={() => tap(a)}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path transform={`rotate(${a.way * 90} 12 12)`} d="M12 20.5V4.5M5 11.5l7-7 7 7" /></svg>
+    </button> : <s key={at} />;
+  });
+}
+
+function Butterfly({ p, submit }: Props<Wings>) {
+  const pick = usePicks(submit), all = [p.given, ...p.spots], row = (i: number) => Math.floor(i / 3) + 1, where = (i: number) => `row ${row(i)}, ${i % 3 + 1} from the body`;
+  const spot = <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" /><circle cx="12" cy="12" r="5" /></svg>;
+  const wing = (col: number) => <svg className="wing" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style={{ gridArea: `1/${col}/${p.rows + 1}/${col + 3}` }}><path d="M100 9C78-4 22-7 6 6-5 16-2 40 7 50-2 60-3 82 6 93 20 106 76 103 100 90Z" /></svg>;
+  return <>
+    <p className="sr">Spots on the left wing: {all.toSorted((a, b) => a - b).map(where).join('; ')}</p>
+    {wing(1)}{wing(5)}<u style={{ gridArea: `1/4/${p.rows + 1}` }} />
+    {Array.from({ length: p.rows * 3 }, (_, i) => <i key={i} className={all.includes(i) ? 'on' : ''} style={{ gridArea: `${row(i)}/${3 - i % 3}` }}>{spot}</i>)}
+    {Array.from({ length: p.rows * 3 }, (_, i) => { const at = { gridArea: `${row(i)}/${5 + i % 3}` }; return i === p.given ? <i key={i} className="on" style={at}>{spot}</i> : <button key={i} aria-label={`Right wing, ${where(i)}`} style={at} {...pick(i)}>{spot}</button>; })}
+  </>;
+}
+
+const SCREENS: [string, ComponentType<Props<any>>][] = [['odd', OddHex], ['sum', ExactSum], ['order', TapInOrder], ['echo', EchoPads], ['pipe', PipeTurn], ['fly', FlyAway], ['wings', Butterfly]];   // in the order of PUZZLES
 
 /** Give it a new `key` for each new puzzle. */
 export function Puzzle({ type, puzzle, submit, inert, pop }: { type: number; puzzle: unknown; submit: Submit; inert: boolean; pop?: boolean }) {

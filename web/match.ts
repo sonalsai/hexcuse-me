@@ -6,6 +6,7 @@ import { begin as beginTry, finish as finishTry, forgetTry, lastTry, today, type
 import { forget, past, remember, type Played } from './history.ts';
 import { connect, midDaily, playDaily, quickPlay, type Link, type Online } from './online.ts';
 import { beep, toggleSound } from './sound.ts';
+import { Guide } from './tutorial.ts';
 
 const demo = (room?: Match['online']) => new Game({ ...room?.setup, humans: [], bots: room?.setup?.bots.map((b, i) => b || room.seats[i]), level: 'normal' });   // the bots playing behind the menu, and behind a room, on the board and in the seats that will be used
 const lastSetup = () => { try { return setupOf(JSON.parse(read('setup') ?? 'null')); } catch { return null; } };
@@ -18,6 +19,7 @@ export class Match {
   mode: 'menu' | 'practice' | 'lobby' | 'play' | 'end' = 'menu';
   seat = 0;                                    // which player I am
   online: { code: string; link: Link; seats: boolean[]; names: string[]; host: number; setup?: Setup; starts?: number; daily?: Daily } | null = null;   // the room I'm in, if any. No code: quick play. 'daily': the daily board
+  guide: Guide | null = null;                  // the tutorial, while I'm in it
   page: Page = 'home';                         // which menu screen
   name = nameOf(read('name'));                 // mine. Empty until I've been asked
   past: Played[] = past();                     // finished matches, newest first
@@ -33,7 +35,7 @@ export class Match {
   times: number[][] = [];                      // my solve times, by puzzle
   ripple?: (x: Tile) => void;                  // set by the board
   view = '';                                   // changes whenever React has something new to show
-  private began = 0; private after?: string;   // after: the room to join once I have a name
+  private began = 0; private after?: string;   // after: the room to join once I have a name, or the tutorial
   private net?: Online; private round = 0;     // the connection, and which of the room's matches this is
   private sent = 0; private ice = { id: 0, until: 0 };   // online I see my own verdict at once: the puzzle I solved, and the one I'm frozen on
   private views = new Set<() => void>(); private frames = new Set<(dt: number) => void>();
@@ -46,6 +48,7 @@ export class Match {
   get seconds() { return Math.ceil(this.game.seconds - this.game.t); }
   get frozen() { const { t } = this.game, on = this.me.in ?? this.me.late; return t < this.me.frozen || (on?.id === this.ice.id && t < this.ice.until); }
   get waiting() { const e = this.me.in?.who.get(this.seat); return !!e && this.game.t < e.start; }
+  get fresh() { return !this.past.length && read('learned') === null; }   // never finished a match or the tutorial, so it's worth offering
   get quick() { return this.online?.code === ''; }
   get daily() { return this.online?.code === 'daily'; }
   covered(i = this.seat) { return this.online?.setup?.bots[i] !== false; }   // does a computer play on if this player drops out?
@@ -68,7 +71,7 @@ export class Match {
   }
 
   /* ---------- what the screens do ---------- */
-  menu() { this.net?.close(); this.net = undefined; this.online = null; this.seat = 0; this.page = 'home'; this.mode = 'menu'; this.paused = false; this.game = demo(); this.refresh(); }
+  menu() { this.net?.close(); this.net = undefined; this.online = null; this.guide = null; this.seat = 0; this.page = 'home'; this.mode = 'menu'; this.paused = false; this.game = demo(); this.refresh(); }
   show(page: Page) { this.after = undefined; if (this.mode !== 'menu' && this.mode !== 'practice') this.menu(); this.page = page; if (page === 'daily') { if (midDaily()) return this.join('daily'); this.compare(); } if (page === 'practice') this.practice(this.kind); else { this.mode = 'menu'; this.refresh(); } }
   clear() { forget(); forgetTry(); this.past = []; this.try = null; this.refresh(true); }
   practice(kind: number) { this.mode = 'practice'; this.kind = kind; this.refresh(); }
@@ -79,12 +82,16 @@ export class Match {
     this.net = code === 'daily' ? playDaily(hear, changed) : code ? connect(code, hear, changed, 'room', false, () => ({ name: this.name, setup: lastSetup() ?? { ...STANDARD, level: this.level } })) : quickPlay(hear, changed, this.name);
     this.refresh();
   }
+  learn() {                                    // the tutorial
+    if (!this.name) { this.after = 'tutorial'; return; }
+    this.menu(); this.guide = new Guide(); this.begin(this.guide.game); this.last = 'Learn by playing.'; this.teach();
+  }
   back() { this.net?.send({ type: 'back' }); }
   start() { if (this.auto) this.join(this.online!.code); else if (this.net) this.net.send({ type: 'start' }); else this.begin(new Game({ level: this.level })); }
   setName(text: string) {                      // false: nothing in it can be used
     const name = nameOf(text), { after } = this; if (!name) return false;
     this.name = name; save('name', name); this.after = undefined;
-    if (after === undefined) this.refresh(); else this.join(after);
+    if (after === undefined) this.refresh(); else if (after === 'tutorial') this.learn(); else this.join(after);
     return true;
   }
   configure(part: Partial<Setup>) {            // the host changes the room's settings
@@ -109,7 +116,7 @@ export class Match {
   setCreatures(on: boolean) { this.creatures = on; save('creatures', on ? 'on' : 'off'); this.refresh(true); }
   sound() { toggleSound(); this.refresh(true); }
   setPause(on: boolean) {
-    if (this.mode !== 'play' || this.paused === on) return;
+    if (this.mode !== 'play' || this.paused === on || this.guide) return;   // nothing in the tutorial runs out while you're away
     if (!on && this.away) this.back();
     this.paused = on;                          // friends can't be paused, so online this only asks whether you want to go
     if (on && !this.net && this.me.in) { this.game.leave(this.seat); this.last = 'Pick a hex to carry on.'; }
@@ -131,7 +138,7 @@ export class Match {
   leave() {
     if (this.mode !== 'play' || !this.me.in || this.away) return;
     if (this.net) this.net.send({ type: 'leave' }); else this.game.leave(this.seat);
-    this.last = 'Pick another hex.'; this.refresh();
+    this.last = this.guide ? 'No problem. Try again.' : 'Pick another hex.'; this.refresh();
   }
   submit(id: number, a: Answer) {
     const { game: g, me } = this, on = me.in ?? me.late;
@@ -181,13 +188,18 @@ export class Match {
   step(dt: number) {
     if (this.net && this.mode === 'play') {    // the room plays the match; here only the clock runs on between its messages
       const g = this.game, { late } = this.me; g.t = Math.min(g.seconds, g.t + dt); if (late && g.t > late.until) this.me.late = null;
-    } else if (!this.paused && !((this.mode === 'menu' || this.mode === 'lobby') && calm?.matches)) this.game.tick(dt);
+    } else if (!this.paused && !((this.mode === 'menu' || this.mode === 'lobby') && calm?.matches)) this.game.tick(this.guide?.tick(dt) ?? dt);
     const e = this.me.in?.who.get(this.seat); if (e) this.began = e.start;
-    for (const e of this.game.events.splice(0)) if (this.mode === 'play') this.hear(e);
+    for (const e of this.game.events.splice(0)) if (this.mode === 'play') { this.hear(e); if (this.guide?.hear(e)) this.teach(); }
+    const here = this.guide?.hint(dt); if (here) this.ripple?.(here);
     if (this.game.over && this.mode === 'play') this.finish();
     else if (this.game.over && this.mode !== 'end') this.game = demo(this.online);
     this.refresh();
     for (const f of this.frames) f(dt);
+  }
+  private teach() {                            // the next step, for screen readers too
+    const { lesson } = this.guide!; if (!lesson) save('learned', 'yes');
+    this.said = `${this.last} ${lesson ? `${lesson.title}. ${lesson.text}` : 'That was the last step.'}`; this.refresh();
   }
   private finish() {
     const { away } = this; this.mode = 'end'; const { title, won, rank } = this.result(), { score, took, duels } = this.me;
@@ -218,7 +230,7 @@ export class Match {
   }
   private refresh(force = false) {             // the countdown bars move every frame and use onFrame instead
     const { in: c, late } = this.me;
-    const view = JSON.stringify([this.mode, this.page, this.name, this.solid, this.online, this.startsIn, this.seat, this.paused, this.kind, this.level, this.last, this.said, this.seconds, this.game.players.map(p => p.score), c?.id, c?.duel, this.waiting, this.rivals, late?.id, this.frozen, this.call?.id]) + (force ? performance.now() : '');
+    const view = JSON.stringify([this.mode, this.page, this.name, this.solid, this.online, this.guide?.step, this.startsIn, this.seat, this.paused, this.kind, this.level, this.last, this.said, this.seconds, this.game.players.map(p => p.score), c?.id, c?.duel, this.waiting, this.rivals, late?.id, this.frozen, this.call?.id]) + (force ? performance.now() : '');
     if (view === this.view) return;
     this.view = view; for (const f of this.views) f();
   }

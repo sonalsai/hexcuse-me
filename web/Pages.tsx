@@ -67,6 +67,7 @@ export function Home({ m }: M) {
     <section id="panel" data-view="home" aria-label="Play">
       <h2>Own the most land in 3 minutes</h2>
       <div className="quick"><button className="go" type="button" onClick={() => { location.hash = 'quick'; }}>Quick play</button><p className="soft">Match with whoever is online now</p></div>
+      {m.fresh && <a className="alt split learn" href="#tutorial"><span>New here?</span><small>Take the 1-minute tutorial</small></a>}
       <DailyButton m={m} />
       <Levels m={m} />
       <div className="row pair"><button className="alt" type="button" onClick={() => m.start()}>Play computers</button><button className="alt" type="button" onClick={() => { location.hash = newCode(); }}>Play with friends</button></div>
@@ -106,7 +107,7 @@ const Welcome = () => <div className="card wide"><h3>New here?</h3>
     <li><b>Solve</b>Finish its quick picture puzzle to own it.</li>
     <li><b>Defend</b>Win the duel when a rival attacks it.</li>
   </ol>
-  <p className="soft">Your wins, best score and puzzle speeds show up here after your first match. <a href="#how">See the full rules</a></p>
+  <p className="soft">Your wins, best score and puzzle speeds show up here after your first match. <a href="#tutorial">Learn by playing</a> or <a href="#how">see the full rules</a>.</p>
 </div>;
 
 /* ---------- the daily board ---------- */
@@ -144,12 +145,13 @@ export function Today({ m }: M) {
 }
 
 /* ---------- how to play ---------- */
-const Swatch = ({ look }: { look: string }) => <svg className={`swatch ${look}`} viewBox="-22 -22 44 48" aria-hidden="true"><path className="side" d={look === 'tall' ? 'M-17-3 0 7 17-3V15L0 25-17 15Z' : 'M-17-3 0 7 17-3V9L0 19-17 9Z'} /><path className="top" d="M0-19 17-10V5L0 14-17 5V-10Z" />
+export const Swatch = ({ look }: { look: string }) => <svg className={`swatch ${look}`} viewBox="-22 -22 44 48" aria-hidden="true"><path className="side" d={look === 'tall' ? 'M-17-3 0 7 17-3V15L0 25-17 15Z' : 'M-17-3 0 7 17-3V9L0 19-17 9Z'} /><path className="top" d="M0-19 17-10V5L0 14-17 5V-10Z" />
   {look === 'cracked' && <path className="mark" d="M4-16 9-8 3-2 10 4 5 11" />}{look === 'shielded' && <path className="ring" d="M0-14 12.5-7V2.5L0 9.5-12.5 2.5V-7Z" />}{look === 'gem' && <path fill="#fff" d="M0-14 7-5 0 4-7-5Z" />}</svg>;
 
 export const How = () => <section id="panel" data-view="how" aria-label="How to play">
   <h2>How to play</h2>
   <p className="soft">Four players, 3 minutes, 37 hexes. Whoever holds the most land at the end wins. When you play with friends, the host can change the number of players, the size, the time, the puzzles and the computer players.</p>
+  <div className="card"><h3>Learn by playing</h3><p className="soft">Four short steps on a small board. It takes about a minute, and you can leave at any time.</p><a className="go" href="#tutorial">Start the tutorial</a></div>
   <div className="card"><h3>In a match</h3><ol className="steps">
     <li><b>Take land</b>Pick a hex with a white edge and solve its puzzle within {RULES.claim} seconds.</li>
     <li><b>Race</b>Two players on one hex get the same puzzle, and the first to solve it wins. Finish within {RULES.late} seconds of losing and your next steal gets {RULES.bonus} extra seconds.</li>

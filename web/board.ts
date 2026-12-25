@@ -68,7 +68,7 @@ export function createBoard(host: HTMLElement): Board {
   }
 
   function ripple(x: Tile) {                   // a ring spreads from a hex that was just won
-    if (calm?.matches) return;
+    if (calm?.matches || !world) return;       // nothing drawn yet
     const NS = 'http://www.w3.org/2000/svg', g = document.createElementNS(NS, 'g'), p = document.createElementNS(NS, 'path'), [a, b] = place(x);
     for (const [k, v] of Object.entries({ d: hexPath(1), fill: 'none', stroke: '#fff', 'stroke-width': '4' })) p.setAttribute(k, v);
     g.setAttribute('transform', `translate(${a} ${b - 14})`); g.style.pointerEvents = 'none'; g.append(p); world.append(g);

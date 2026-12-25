@@ -36,6 +36,8 @@ Small print that will ruin your day:
 - **Land cut off from your star scores nothing.** One stolen hex can turn your empire into a decoration.
 - **The diamond in the middle is worth 3 points.** Everyone knows this. That's the problem.
 
+**Still lost?** Take the [1-minute tutorial](https://hexcuse-me.sonalsai.workers.dev/#tutorial). Ruby promises to go easy on you. It's optional, like stretching.
+
 ## The seven puzzles
 
 | Puzzle | What it asks | What really happens |
@@ -113,7 +115,7 @@ Built with TypeScript, React and three.js. It runs on Cloudflare Workers, with a
 
 - `shared/`: rules, puzzles and bots, with no screen code. Tuning lives in `RULES` and `BOTS` at the top of `rules.ts`. Make the computers cruel if you like.
 - `server/`: the match rooms. `room.ts` is one room, `queue.ts` picks the room for quick play, `daily.ts` picks the day's board, and `index.ts` connects them to Cloudflare.
-- `web/`: the website. `online.ts` talks to the room, `match.ts` runs a match, `board3d.ts` draws the board (`board.ts` is the flat backup), `history.ts` and `daily.ts` keep your results in the browser, and `App.tsx`, `Pages.tsx` and `Puzzle.tsx` are the screens. `creatures.ts` is where the crab lives.
+- `web/`: the website. `online.ts` talks to the room, `match.ts` runs a match, `board3d.ts` draws the board (`board.ts` is the flat backup), `history.ts` and `daily.ts` keep your results in the browser, and `App.tsx`, `Pages.tsx` and `Puzzle.tsx` are the screens. `tutorial.ts` is the tutorial, and `creatures.ts` is where the crab lives.
 - `docs/`: the [build plan](docs/plan.md), and [the rules with the reasons behind them](docs/game-plan.md).
 - `prototype/`: the first version, kept for sentimental reasons.
 

@@ -94,6 +94,13 @@ A match room is one Durable Object, named after the code in the link (`/#abc234`
 
 **Room settings:** the host chooses 2, 3, 4 or 5 players, 19, 37 or 61 hexes, 1, 2, 3 or 5 minutes, which puzzles are in, how hard they are, how good the computers are, and for each empty slot whether a computer plays it or it stays free. A friend who joins gets a free slot first, and then takes over from a computer. Friends see every change as it happens. The browser remembers the last choice for the next room. It takes two players to start, people or computers. A free slot's corner stays empty until someone takes it. With every computer off, whoever drops out keeps their land but stands still. The number of players can't go below the number of people in the room, and whoever loses their slot moves to a free one. Matches with a different size, time, puzzles or difficulty, or any number of players but four, don't count towards your best score.
 
+**Tutorial:** added on 25 December 2026, because some players said they didn't understand the game. It's optional: a button on Home until you've finished a match or the tutorial, always on How to play, a link for newcomers waiting in a friends' room, and its own address, `/#tutorial`.
+
+- **Four steps:** take a hex, take one more, steal from Ruby, defend. They run on the real game rules with a 19-hex board and no match clock. `web/tutorial.ts` moves Ruby, and only when a step needs it.
+- **No way to fail:** 30 seconds for each puzzle, and Defend waits until it's pressed. Out of time, or left a puzzle? The step just starts again. Ruby never wins.
+- **Not a match:** nothing goes into the results or the best score.
+- **In every match:** the puzzle's instruction now stays on screen in a race, a steal or a duel. Before, "Steal from Ruby" took its place, so newcomers had to guess what to do.
+
 **Seven puzzles:** Fly Away and Butterfly joined the first five on 22 December 2026. Five agents, each with a different job (racing, kinds of thinking, phones and accessibility, fairness, a bored first-time player), proposed nine puzzles, argued about them and voted: Fly Away 14 points, Butterfly 8, Twin Drop 3, Scales 3, Gem Hunt 2. What they insisted on:
 
 - **Fly Away:** clear a 3 by 4 grid of arrows, each leaving only if nothing is in its way. 5, 7 or 8 arrows. At most two are free at the start, or tapping anything would work too often (23% on six arrows without that rule, about 2% on Normal with it). Every order that keeps going works, so there are no dead ends. A blocked tap shows which arrow was in the way.

@@ -3,9 +3,10 @@ import { NAMES, PUZZLES, RULES, rngFrom } from '../shared/rules.ts';
 import { createBoard, type Board as BoardKind } from './board.ts';
 import { Icon } from './icons.tsx';
 import type { Match } from './match.ts';
-import { Daily, Home, How, NameField, RoomSettings, Settings, Speeds, Tabs, Tiles, Today } from './Pages.tsx';
+import { Daily, Home, How, NameField, RoomSettings, Settings, Speeds, Swatch, Tabs, Tiles, Today } from './Pages.tsx';
 import { Puzzle } from './Puzzle.tsx';
 import { beep, soundOn } from './sound.ts';
+import { LESSONS } from './tutorial.ts';
 
 type M = { m: Match };
 const home = (m: Match) => { if (location.hash.length > 1) location.hash = ''; else m.menu(); };   // main.tsx follows the address between screens and rooms
@@ -26,7 +27,7 @@ export function App({ m }: M) {
 }
 
 function Header({ m }: M) {
-  const playing = m.mode === 'play', timed = playing || m.mode === 'end';
+  const playing = m.mode === 'play', timed = (playing && !m.guide) || m.mode === 'end';
   return <header>
     <h1>Hexcuse Me</h1>
     {(m.mode === 'menu' || m.mode === 'practice') && m.name && <Tabs page={m.page} />}
@@ -34,7 +35,7 @@ function Header({ m }: M) {
     <button className="tool" type="button" aria-label="Sound" aria-pressed={soundOn()} onClick={() => m.sound()}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path fill="currentColor" d="M4 9h4l5-4v14l-5-4H4z" /><path d={soundOn() ? 'M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11' : 'M17 9l5 6M22 9l-5 6'} /></svg>
     </button>
-    {playing && <button className="tool" type="button" aria-label={m.online ? 'Leave match' : 'Pause'} onClick={() => m.setPause(!m.paused)}>{m.online
+    {playing && <button className="tool" type="button" aria-label={m.guide ? 'Leave tutorial' : m.online ? 'Leave match' : 'Pause'} onClick={() => m.guide ? home(m) : m.setPause(!m.paused)}>{m.online || m.guide
       ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       : <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z" /></svg>}</button>}
   </header>;
@@ -87,7 +88,7 @@ function Panel({ m }: M) {
   </div></View>;
   if (m.away) return <View name="pause"><h2 role="status">Still there?</h2><p className="soft">A computer is playing for you.</p><div className="row"><button className="go" type="button" autoFocus onClick={() => m.back()}>I'm back</button></div></View>;
   const on = m.me.in ?? m.me.late;
-  return on ? <Contest key={`${on.id} ${m.waiting}`} m={m} /> : <Idle m={m} />;
+  return on ? <Contest key={`${on.id} ${m.waiting}`} m={m} /> : m.guide ? <Lesson m={m} /> : <Idle m={m} />;
 }
 
 function Lobby({ m }: M) {
@@ -104,6 +105,7 @@ function Lobby({ m }: M) {
     <ul className="seats">{seats.map((here, i) => <li key={i} className={`p${i}`}>{mine && !here
       ? <label className="switch"><span>Computer</span><input type="checkbox" role="switch" aria-label={`Computer plays ${NAMES[i]}`} checked={setup!.bots[i]} onChange={e => m.setBot(i, e.target.checked)} /></label>
       : <><b>{here ? names[i] : NAMES[i]}</b><span>{i === m.seat ? 'You' : here ? 'Friend' : setup!.bots[i] ? 'Computer' : 'Empty'}</span></>}</li>)}</ul>
+    {m.fresh && <p className="soft">New to this? <a href="#tutorial" target="_blank">Take the 1-minute tutorial</a> in another tab.</p>}
     <RoomSettings m={m} mine={mine} />
     {(!mine || alone) && <p role="status">{mine ? 'Turn on a computer, or wait for a friend to join.' : `${names[host] ?? 'The host'} chooses the settings and starts the match.`}</p>}
     <div className="row">{mine && <button className="go" type="button" disabled={alone} onClick={() => m.start()}>Start match</button>}<button className="alt" type="button" onClick={() => home(m)}>Home</button></div>
@@ -143,17 +145,36 @@ function Idle({ m }: M) {
   </View>;
 }
 
+function Lesson({ m }: M) {                    // the tutorial, between puzzles
+  const { step, lesson } = m.guide!;
+  if (!lesson) return <View name="learned">
+    <h2>Now you know how to play</h2>
+    <p className="soft">A real match lasts {RULES.seconds / 60} minutes, and the most land wins. You get less time for each puzzle, and only {RULES.call} seconds to press Defend.</p>
+    <ul className="legend">
+      <li><Swatch look="dark" /><span><b>Stay joined up</b>Land cut off from your star scores nothing.</span></li>
+      <li><Swatch look="shielded" /><span><b>Dashed edge</b>Nobody can take this hex for {RULES.shield} seconds.</span></li>
+      <li><Swatch look="gem" /><span><b>Diamond</b>The middle hex is worth {RULES.diamond} points.</span></li>
+    </ul>
+    <div className="row"><button className="go" type="button" onClick={() => { history.replaceState(null, '', location.pathname); m.menu(); m.start(); }}>Play computers</button><button className="alt" type="button" onClick={() => home(m)}>Home</button></div>
+  </View>;
+  return <View name="lesson">
+    <h2>{m.last}</h2>
+    <ol className="steps">{LESSONS.map((l, i) => <li key={i} className={i < step ? 'done' : undefined} aria-current={i === step ? 'step' : undefined}><b>{l.title}</b>{i === step && l.text}</li>)}</ol>
+  </View>;
+}
+
 function Contest({ m }: M) {                   // the puzzle I'm on, or the one I just lost and may still finish
   const { in: c, late } = m.me, on = (c ?? late)!, z = PUZZLES[on.type], names = m.rivals.map(r => m.who(r.i)).join(' and ');
-  const line = !c ? `${m.who(late!.by)} got it. Finish anyway for a bonus.` : c.duel ? `Duel with ${names}` : c.owner !== null ? `Steal from ${m.who(c.owner)}` : names ? `Race with ${names}` : z.how;
+  const title = !c ? `${m.who(late!.by)} got it` : c.duel ? `Duel with ${names}` : c.owner !== null ? `Steal from ${m.who(c.owner)}` : names ? `Race with ${names}` : z.name;
   const time = useRef<HTMLDivElement>(null);
   useFrame(m, () => { const { left } = m; time.current!.classList.toggle('low', left < 0.3 || !m.me.in); (time.current!.firstChild as HTMLElement).style.transform = `scaleX(${left})`; });
   return <View name="puzzle">
-    <div className="head"><Icon type={on.type} /><div><b>{z.name}</b><span className="soft">{line}</span></div>{c && <button className="alt" type="button" onClick={() => m.leave()}>Leave</button>}</div>
+    <div className="head"><Icon type={on.type} /><div><b>{title}</b><span className="soft">{c ? z.how : 'Finish anyway for a bonus'}</span></div>{c && <button className="alt" type="button" onClick={() => m.leave()}>Leave</button>}</div>
     <div className="time" ref={time}><i /></div>
     <ul className="rivals">{m.rivals.map(r => <li key={r.i} className={`p${r.i}`}>{m.who(r.i)}<span><i style={{ width: `${r.done * 20}%` }} /></span></li>)}</ul>
     {m.waiting ? <p className="wait">{c!.duel ? 'Get ready' : `${m.who(c!.owner!)} can still defend`}</p>
       : <Puzzle type={on.type} puzzle={on.puzzle} submit={a => m.submit(on.id, a)} inert={m.frozen} pop />}
+    {m.guide?.lesson?.tip && !m.waiting && <p className="tip">{m.frozen ? 'Not quite. Wait a moment, then try again.' : m.guide.lesson.tip}</p>}
   </View>;
 }
 
